@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "workspaces": {
+    "hotel": {
+      "id": "pilot-hotel",
+      "roles": [
+        "operator"
+      ],
+      "wiki": "wiki/hotel.md",
+      "tools": [
+        "stay.invite",
+        "stay.checkout",
+        "telemetry.record_correction"
+      ]
+    },
+    "guest": {
+      "identity": "active stay session",
+      "scope": "stay and associated room",
+      "tools": [
+        "case.submit",
+        "case.status",
+        "room.context",
+        "room.light.set",
+        "wiki.read"
+      ]
+    },
+    "room": {
+      "identity": "individual worker grant",
+      "scope": "one room",
+      "tools": [
+        "room.lease",
+        "room.complete",
+        "room.observe"
+      ],
+      "wiki": "wiki/room.md"
+    },
+    "staff": {
+      "identity": "individual staff grant",
+      "scope": "floor 02 housekeeping coverage",
+      "tools": [
+        "work.list",
+        "work.claim",
+        "work.complete",
+        "wiki.read"
+      ]
+    },
+    "reviewer": {
+      "identity": "separate reviewer grant",
+      "scope": "property review queue",
+      "tools": [
+        "case.approve",
+        "case.status",
+        "work.list",
+        "wiki.read",
+        "telemetry.record_correction"
+      ],
+      "escalation_event": "work.escalated"
+    }
+  },
+  "stages": [
+    "intake",
+    "review",
+    "dispatch",
+    "claim",
+    "completion"
+  ],
+  "channel_mapping": {
+    "native_chat": "typed case.submit or room.light.set",
+    "native_voice": "same action resolved locally",
+    "native_live_media": "WebRTC client session"
+  }
+}

@@ -1,0 +1,16 @@
+# Local verification
+
+Executed in the isolated `limi-hotel-pilot` Docker Compose project on 15 December 2026.
+
+- Rendered and checked both room manifests from the single room template.
+- Validated Compose and started the harness and both room workers.
+- Ran the local demo. The QR invite was single-use. Room 201 received its own temperature context. Duplicate towel submissions returned the same case. Guest review and cross-room light writes were denied. A reviewer created the staff work order and staff claimed it.
+- Stopped room 201 and queued a lamp command. Recreated the room worker. The simulated lamp reported the expected state and the existing staff claim and guest event cursor survived. The guest's waiting status request received staff completion. A reviewer linked a correction to its recorded operation. Checkout invalidated subsequent guest context and status reads.
+- Ran the installer again against the same installation and verified all 81 recorded events remained.
+- Materialized the template and both room repositories locally. Validated the Compose and workflow YAML and confirmed all five workspace allowlists resolve to tool definitions.
+- Executed Home Assistant Core 2026.11.2's native `check_config` against the supplied two-room YAML. It returned success. A device token, native client, Bifrost service, GitHub App and physical equipment were not connected.
+- Docker's automatic subnet pool was exhausted on this host. The project used a dedicated configurable /28 bridge. No shared services were changed.
+
+Runnable locally now: durable single-host workflows, scoped simulator grants, room manifests, simulated device and sensor adapter, cursor replay, private repository sources, and Home Assistant configuration validation.
+
+Pending site integration: GitHub remote setup and board writer, deployment runner and host selection, native voice and staff app wiring, real PMS or check-in webhooks, Bifrost issuer, external training, and real room entity binding and device verification.

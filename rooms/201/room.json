@@ -1,0 +1,16 @@
+{
+  "room": "201",
+  "property": "pilot-hotel",
+  "floor": "02",
+  "area": "pilot_room_201",
+  "entities": {
+    "light": "light.pilot_201_lamp",
+    "temperature": "sensor.pilot_201_temperature",
+    "door": "binary_sensor.pilot_201_door"
+  },
+  "baseline_temperature_c": 21.2,
+  "deployment": {
+    "room_runtime_per_room": true,
+    "placement": "floor-02"
+  }
+}

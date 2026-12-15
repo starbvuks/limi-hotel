@@ -1,0 +1,58 @@
+{
+  "title": "LIMI Hotel Pilot",
+  "visibility": "private",
+  "repositories": [
+    "limi-hotel",
+    "limi-hotel-room-template",
+    "limi-hotel-room-201",
+    "limi-hotel-room-202"
+  ],
+  "fields": {
+    "Room": {
+      "type": "TEXT"
+    },
+    "Kind": {
+      "type": "SINGLE_SELECT",
+      "options": [
+        "Request",
+        "Work order",
+        "Incident"
+      ]
+    },
+    "State": {
+      "type": "SINGLE_SELECT",
+      "options": [
+        "Received",
+        "In progress",
+        "Queued",
+        "Claimed",
+        "Escalated",
+        "Completed",
+        "Closed"
+      ]
+    },
+    "Case": {
+      "type": "TEXT"
+    },
+    "Event": {
+      "type": "NUMBER"
+    },
+    "Due": {
+      "type": "DATE"
+    }
+  },
+  "views": [
+    {
+      "name": "Room 201",
+      "filter": "room:201"
+    },
+    {
+      "name": "Room 202",
+      "filter": "room:202"
+    },
+    {
+      "name": "Housekeeping",
+      "filter": "kind:\"Work order\""
+    }
+  ]
+}

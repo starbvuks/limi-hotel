@@ -1,0 +1,27 @@
+{
+  "property": "pilot-hotel",
+  "floor": "02",
+  "housekeeping_queue": "floor-02-housekeeping",
+  "escalate_after_seconds": 900,
+  "sensor_max_age_seconds": 120,
+  "rooms": {
+    "201": {
+      "area": "pilot_room_201",
+      "entities": {
+        "light": "light.pilot_201_lamp",
+        "temperature": "sensor.pilot_201_temperature",
+        "door": "binary_sensor.pilot_201_door"
+      },
+      "baseline_temperature_c": 21.2
+    },
+    "202": {
+      "area": "pilot_room_202",
+      "entities": {
+        "light": "light.pilot_202_lamp",
+        "temperature": "sensor.pilot_202_temperature",
+        "door": "binary_sensor.pilot_202_door"
+      },
+      "baseline_temperature_c": 22.4
+    }
+  }
+}

@@ -1,0 +1,85 @@
+# Pilot Home Assistant Core. All exposed room entities are simulated.
+homeassistant:
+  name: LIMI Hotel Pilot
+  unit_system: metric
+  time_zone: America/Chicago
+frontend:
+config:
+http:
+api:
+input_boolean:
+  pilot_201_lamp_source:
+    name: Simulated room 201 lamp source
+  pilot_201_door_source:
+    name: Simulated room 201 door source
+  pilot_202_lamp_source:
+    name: Simulated room 202 lamp source
+  pilot_202_door_source:
+    name: Simulated room 202 door source
+input_number:
+  pilot_201_temperature_source:
+    name: Simulated room 201 temperature source
+    min: 10
+    max: 40
+    step: 0.1
+    initial: 21.2
+    unit_of_measurement: "°C"
+  pilot_202_temperature_source:
+    name: Simulated room 202 temperature source
+    min: 10
+    max: 40
+    step: 0.1
+    initial: 22.4
+    unit_of_measurement: "°C"
+template:
+  - light:
+      - name: Simulated Room 201 Lamp
+        default_entity_id: light.pilot_201_lamp
+        unique_id: limi_hotel_pilot_201_lamp
+        state: "{{ is_state('input_boolean.pilot_201_lamp_source', 'on') }}"
+        turn_on:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.pilot_201_lamp_source
+        turn_off:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.pilot_201_lamp_source
+      - name: Simulated Room 202 Lamp
+        default_entity_id: light.pilot_202_lamp
+        unique_id: limi_hotel_pilot_202_lamp
+        state: "{{ is_state('input_boolean.pilot_202_lamp_source', 'on') }}"
+        turn_on:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.pilot_202_lamp_source
+        turn_off:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.pilot_202_lamp_source
+  - sensor:
+      - name: Simulated Room 201 Temperature
+        default_entity_id: sensor.pilot_201_temperature
+        unique_id: limi_hotel_pilot_201_temperature
+        device_class: temperature
+        unit_of_measurement: "°C"
+        availability: "{{ is_number(states('input_number.pilot_201_temperature_source')) }}"
+        state: "{{ states('input_number.pilot_201_temperature_source') }}"
+      - name: Simulated Room 202 Temperature
+        default_entity_id: sensor.pilot_202_temperature
+        unique_id: limi_hotel_pilot_202_temperature
+        device_class: temperature
+        unit_of_measurement: "°C"
+        availability: "{{ is_number(states('input_number.pilot_202_temperature_source')) }}"
+        state: "{{ states('input_number.pilot_202_temperature_source') }}"
+    binary_sensor:
+      - name: Simulated Room 201 Door
+        default_entity_id: binary_sensor.pilot_201_door
+        unique_id: limi_hotel_pilot_201_door
+        device_class: door
+        state: "{{ is_state('input_boolean.pilot_201_door_source', 'on') }}"
+      - name: Simulated Room 202 Door
+        default_entity_id: binary_sensor.pilot_202_door
+        unique_id: limi_hotel_pilot_202_door
+        device_class: door
+        state: "{{ is_state('input_boolean.pilot_202_door_source', 'on') }}"

@@ -1,0 +1,47 @@
+# LIMI Hotel pilot
+
+A greenfield, two-room hotel scaffold. Run it locally with Docker Compose. It uses synthetic guests, simulated room devices and local Bifrost-style grants.
+
+## Start and replay the pilot
+
+Run from this directory with Python 3, Docker Engine and Compose.
+
+```sh
+bash scripts/start-pilot.sh
+python3 scripts/demo.py
+docker compose stop
+```
+
+The demo consumes a one-time stay invitation, submits and deduplicates a towel request, exercises the reviewer and staff roles, queues a room action with its worker stopped, replaces the worker, replays status, and checks out. It keeps the event history in the pilot volume. Each run uses a new synthetic stay. The scripts never print the guest or staff credentials.
+
+The API binds only to loopback on the host. Set `PILOT_PORT` if 18777 is taken. The pilot bridge uses `10.247.201.0/28` by default. Override `PILOT_SUBNET` with a verified free CIDR before creating the bridge if it overlaps the target network. Use an isolated property host or VM for any actual deployment.
+
+## Optional Home Assistant container
+
+Validate the config using Home Assistant Core. The supplied defaults use a pinned Home Assistant 2026.11.2 image and stock template integrations.
+
+```sh
+docker compose --profile ha run --rm --no-deps home-assistant python -m homeassistant --script check_config -c /config
+docker compose --profile ha up -d home-assistant
+```
+
+Connect to the isolated container on port 18123 of the loopback interface. Complete its separate onboarding and check the six entities in **Developer tools → States**. Create areas with the manifest IDs and assign each entity in the entity registry. Entity area assignment is an onboarding action. The YAML defines the entities as soon as Home Assistant starts.
+
+For a real adapter run, put a token from the isolated Home Assistant instance in the existing private `.pilot/ha.token` file through the local secret store or editor. Set `DEVICE_BACKEND=home-assistant` for Compose, then recreate the workers. The adapter only calls its manifest-bound light and reads its two scoped sensors. Confirm the command by reading the light entity state. Use a separate instance or room-scoped gateway credentials for real equipment. The optional HA profile needs to be included when stopping it.
+
+```sh
+DEVICE_BACKEND=home-assistant docker compose --profile ha up -d --force-recreate room-201 room-202
+docker compose --profile ha stop
+```
+
+A simulated Home Assistant helper can report the same state for a long time. The adapter surfaces stale or unavailable measurements conservatively. A real site needs a configured reporting cadence and a **device observation timestamp** to distinguish a live unchanged signal from a failed sensor.
+
+## Handoff
+
+- [Architecture and boundaries](docs/architecture.md)
+- [GitHub and pilot host setup](docs/bootstrap.md)
+- [Native app contract](docs/native-contract.md)
+- [Tool contracts and model training](docs/tool-training.md)
+- [Local verification](docs/verification.md)
+
+The remote repository names, GitHub organization, site deployment and real physical device identifiers are approval inputs. The local permission adapter, device fixture and deterministic routing make those choices independent of the first pilot run.

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "catalog_id": "limi-hotel-pilot",
+  "release_source": "protected vX.Y.Z tag in the private limi-hotel repository",
+  "verified_target": "local Docker Compose on macOS",
+  "site_target": "Docker Compose on a dedicated Linux VM or node, pending site validation",
+  "provisioning": {
+    "entrypoint": "scripts/start-pilot.sh",
+    "requires": ["Python 3", "Bash", "curl", "Docker Engine or Docker Desktop", "Docker Compose v2"],
+    "rerun": "reuses the same project, grants and persistent volumes",
+    "updates_and_rollback": "scripts/promote.sh, environment-approved GitHub Actions workflow",
+    "private_installer_url": null
+  },
+  "profile": {
+    "compose_project": "limi-hotel-pilot",
+    "cpu_planning_vcpu": 2,
+    "memory_planning_gib": 4,
+    "disk_planning_gib": 10,
+    "environment_overrides": ["PILOT_SUBNET", "PILOT_PORT", "PILOT_HA_PORT", "DEVICE_BACKEND", "HA_IMAGE"],
+    "secret_files": [".pilot/identity.json", ".pilot/room-201.token", ".pilot/room-202.token", ".pilot/ha.token"],
+    "volumes": ["harness-data", "room-201-data", "room-202-data", "ha-data"]
+  }
+}

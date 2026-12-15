@@ -1,0 +1,10 @@
+# Contract-based hotel model training
+
+The local router exercises the contracts in [tools.json](../config/tools.json) and exposes the current workspace allowlist through the harness. It uses deterministic dispatch. Training requires a chosen model runtime and separately approved access to reviewed interaction records.
+
+1. Pin the tool and context contract versions. Generate tool definitions from the contract fields and dispatch names. Give each training record only the tools allowed in its workflow stage.
+2. Export reviewed examples using a synthetic or authorized de-identified intent, permitted tool names, workflow stage, room relative to the actor, and typed expected tool calls. Include no-action examples for missing capabilities, revoked stays and guest requests that require a reviewer. Exclude credentials, room access codes, private guest details, raw audio and arbitrary room IDs from the export.
+3. Join verified completion and staff corrections to the opaque operation ID in the protected event journal. A reviewer records the corrected target call or desired no-action outcome in the approved training store. A staff correction signals where to look. It does not become a training label on its own.
+4. Train the selected hotel model on these reviewed tool-call records. The harness still supplies fresh context and rechecks permissions, argument shape and confirmed device state. Update the contract version whenever the model's available behavior or tool shape changes.
+
+Product instrumentation tags the model and contract versions on the first selected tool, argument-validation outcome, permission outcome, verification outcome and human correction. The pilot records deterministic tool and argument outcomes plus the operation IDs. A future inference adapter will record its first attempted tool before validation and attach the model release. This lets the operator distinguish a bad first tool choice from a correct tool with incorrect arguments and from a device whose state could not be verified.

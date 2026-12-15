@@ -1,0 +1,32 @@
+name: Promote or roll back a reviewed pilot release
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Reviewed and retained vX.Y.Z release tag
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: limi-hotel-pilot-deploy
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, limi-hotel-pilot]
+    environment: hotel-pilot
+    steps:
+      - name: Check release tag syntax
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: '[[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag }}
+          persist-credentials: false
+      - name: Promote the selected release
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          HOTEL_PILOT_DEPLOY_ROOT: ${{ vars.HOTEL_PILOT_DEPLOY_ROOT }}
+        run: bash scripts/promote.sh

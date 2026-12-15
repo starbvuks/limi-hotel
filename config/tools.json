@@ -1,0 +1,112 @@
+{
+  "version": 1,
+  "context_version": 1,
+  "router": "deterministic typed pilot",
+  "tools": {
+    "case.submit": {
+      "method": "POST",
+      "path": "/v1/requests",
+      "fields": {
+        "kind": {
+          "enum": [
+            "towels"
+          ]
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        }
+      }
+    },
+    "room.light.set": {
+      "method": "POST",
+      "path": "/v1/actions",
+      "fields": {
+        "capability": {
+          "const": "light.set"
+        },
+        "value": {
+          "type": "boolean"
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        }
+      }
+    },
+    "case.status": {
+      "method": "GET",
+      "path": "/v1/status?after={cursor}&wait={seconds}"
+    },
+    "room.context": {
+      "method": "GET",
+      "path": "/v1/context"
+    },
+    "work.claim": {
+      "method": "POST",
+      "path": "/v1/work/{id}/claim"
+    },
+    "work.complete": {
+      "method": "POST",
+      "path": "/v1/work/{id}/complete"
+    },
+    "stay.join": {
+      "method": "POST",
+      "path": "/v1/join"
+    },
+    "stay.invite": {
+      "method": "POST",
+      "path": "/v1/stays/invite"
+    },
+    "stay.checkout": {
+      "method": "POST",
+      "path": "/v1/stays/checkout"
+    },
+    "case.approve": {
+      "method": "POST",
+      "path": "/v1/cases/{id}/approve"
+    },
+    "room.lease": {
+      "method": "POST",
+      "path": "/v1/worker/lease"
+    },
+    "room.complete": {
+      "method": "POST",
+      "path": "/v1/worker/complete"
+    },
+    "room.observe": {
+      "method": "POST",
+      "path": "/v1/worker/observe"
+    },
+    "work.list": {
+      "method": "GET",
+      "path": "/v1/work"
+    },
+    "wiki.read": {
+      "method": "GET",
+      "path": "/v1/wiki"
+    },
+    "telemetry.record_correction": {
+      "method": "POST",
+      "path": "/v1/telemetry/correction"
+    }
+  },
+  "instrumentation": [
+    "declared_tool",
+    "validated_arguments",
+    "completion_verified",
+    "access_denied",
+    "staff_correction",
+    "context_version",
+    "tool_contract_version",
+    "router",
+    "model_version"
+  ]
+}
