@@ -18,6 +18,7 @@ This is the local home for the pilot. The lab uses synthetic stays, staff accoun
 - [Editable PlantUML sources](maps/README.md) cover deployment, components, towel requests and room control.
 - [Rendered engineering diagrams](../.pilot/architecture-maps/index.html) include the local sequence, deployment and component maps. [Two-floor rehearsal diagram](../.pilot/architecture-maps/two-floor-rehearsal-actual.html)
 - [Founder walkthrough](founder-review.md) records design decisions and readiness gates. [Architecture spec](architecture.md) · [Original brief](<../../limi-northstar--hotel-workspace-architecture/LIMI Hotel workspace architecture.md>)
+- [Architecture review and reuse plan](architecture-review.md) maps reviewer questions to code, names the first-property blockers and records what we can reuse from open source and prior LIMI projects.
 
 ## Bring the stack back
 
