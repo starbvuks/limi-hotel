@@ -1,0 +1,51 @@
+@startuml
+!pragma layout smetana
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam packageStyle rectangle
+skinparam componentStyle uml2
+skinparam ArrowFontSize 12
+skinparam DefaultFontSize 14
+skinparam nodesep 42
+skinparam ranksep 30
+
+title 1. Logical components and authority
+actor Guest
+actor "Staff member" as Employee
+
+package "Guest group · per stay" {
+  component "Guest assistant\nChat, voice intent, status" as GuestApp
+}
+package "Staff group · shift and coverage" {
+  component "Staff workspace\nQueue, watcher, claim, completion" as StaffApp
+}
+
+package "Property coordination · one boundary per hotel" {
+  component "Harness API\nActor scope and typed tool dispatch" as Api
+  component "Review and dispatch\nSeparate reviewer identity" as Review
+  component "Scoped wiki retrieval\nProperty and room facts" as Wiki
+  database "Operational store\nCases, work, action leases, events" as DB
+}
+package "Room group · one identity per room" {
+  component "Room executor\nCapability binding and read-back" as Room
+  component "Home Assistant\nDevice state and local automation" as HA
+}
+component "Bifrost\nGrant issuance and revocation" as Bifrost
+
+Guest -down-> GuestApp
+Employee -down-> StaffApp
+GuestApp -down-> Api : requests + status
+StaffApp -down-> Api : queue and claims
+Bifrost ..> Api : session grants
+Api -down-> Review : submit for independent approval
+Api -down-> Wiki : scoped query
+Api -down-> DB : state changes and cursor reads
+Room -up-> Api : lease, observe, verify
+Room -down-> HA : write + read
+legend bottom
+  Boxes are logical responsibilities. The pilot combines the API, reviewer workflow,
+  wiki retrieval and event reads in one process. Reviewer is a separate role.
+  Pilot identity uses local grants. Native assistants and real Bifrost are target integrations.
+endlegend
+@enduml

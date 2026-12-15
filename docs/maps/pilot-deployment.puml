@@ -1,0 +1,33 @@
+@startuml
+!pragma layout smetana
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam packageStyle rectangle
+skinparam ArrowFontSize 12
+skinparam DefaultFontSize 14
+skinparam nodesep 26
+skinparam ranksep 32
+
+title Local pilot deployment · one property, one floor, two rooms
+actor "Browser user" as Tester
+node "Single host · limi-hotel-pilot Compose network" {
+  node "dashboard · Node-RED\nGuest / Review / Housekeeping" as Dash
+  node "harness · HTTP API\nWorkflow, auth and cursor reads" as Api
+  node "room-201 and room-202\nOne container and grant per room" as Rooms
+  database "harness-data volume\nSQLite state and event journal" as Data
+  storage "Per-room data volumes\nDefault simulator light state" as Sim
+  node "home-assistant · optional profile\nSimulated entities · ha-data volume" as HA
+}
+Tester -down-> Dash : 127.0.0.1:18778
+Dash -down-> Api : HTTP harness:8777
+Api -down-> Data : transactions
+Rooms -up-> Api : HTTP harness:8777
+Rooms -down-> Sim : default read/write
+Rooms ..> HA : optional REST :8123
+legend bottom
+  Harness host bind: 127.0.0.1:18777. Optional Home Assistant UI bind: 127.0.0.1:18123.
+  The guest, reviewer and worker have different grants. The reviewer and housekeeper
+  can exercise the workflow in separate dashboard views.
+endlegend
+@enduml

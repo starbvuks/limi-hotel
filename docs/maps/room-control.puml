@@ -1,0 +1,35 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 14
+skinparam ParticipantPadding 12
+hide footbox
+
+title 4. Room control · pilot API sequence
+actor Guest
+participant "Harness" as H
+participant "Room worker" as W
+participant "Simulator or\nHome Assistant" as HA
+
+Guest -> H : POST /v1/actions · light.set(true)
+note over H : Validate active stay, room, typed args and request key.
+alt Unsupported capability
+  H --> Guest : capability_missing
+else Supported capability
+  H --> Guest : action ID, queued
+  W -> H : POST /v1/worker/lease
+  H --> W : Room-scoped action + 20 s lease
+  W -> HA : Set configured entity and read state
+  alt Read-back arrives
+    HA --> W : Observed state
+    W -> H : POST /v1/worker/complete
+    note over H : Current lease + matching state complete the action.\nA mismatch or unavailable read-back stays unconfirmed.
+  else Worker stops before recording result
+    note over W,H : After expiry, a replacement can lease the same action.\nIt reconciles the desired state before posting completion.
+  end
+  Guest -> H : GET /v1/status?after=cursor
+  H --> Guest : Current result and cursor
+end
+note over H,W : Checkout revokes the session and cancels queued and leased device actions.\nA device call already in flight may still take effect. Gateway fencing is target work.
+@enduml

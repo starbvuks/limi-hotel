@@ -1,0 +1,48 @@
+@startuml
+!pragma layout smetana
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam packageStyle rectangle
+skinparam ArrowFontSize 12
+skinparam DefaultFontSize 14
+skinparam nodesep 30
+skinparam ranksep 40
+
+title 2. Target deployment and property isolation
+package "Shared services" {
+  artifact "Private Git repositories\nShared deployment + room configs" as Git
+  node "CI runner and image registry\nValidate, pin, promote or roll back" as Release
+  node "LIMI Bifrost\nIssue and revoke scoped grants" as Keys
+  Git -right-> Release : release input
+  Release -[hidden]right-> Keys
+}
+
+node "Property A" as A {
+  component "Harness API and event relay" as API
+  database "Property A database\nState + event journal" as DB
+  node "Floor or gateway zone · repeat as needed" {
+    component "Room worker pool\nRoom 201 and Room 202" as Pool
+    node "Home Assistant gateway\nArea and entity bindings" as HA
+    Pool -down-> HA : service calls and state
+  }
+  API -down-> DB : commits
+  API <-down- Pool : poll leases and report
+}
+node "Property B" as B {
+  component "Independent property runtime" as API2
+  database "Property B database" as DB2
+  API2 -down-> DB2 : commits
+}
+artifact "Property A private Projects board" as Boards
+Release ..> API : rollout A
+Release ..> API2 : rollout B
+Keys ..> API : grants for A
+Keys ..> API2 : grants for B
+API --> Boards : approved projection
+legend bottom
+  Property B repeats the Property A topology, including its own room identities and gateways.
+  A small hotel can co-locate all services. A larger hotel can separate device failure zones.
+  Pilot today: one Compose host, SQLite, two room workers, simulated devices by default.
+endlegend
+@enduml

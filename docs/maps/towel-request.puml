@@ -1,0 +1,38 @@
+@startuml
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 14
+skinparam ParticipantPadding 12
+hide footbox
+
+title 3. Towel request · pilot API sequence
+actor Guest
+participant "Harness" as H
+database "SQLite" as DB
+actor Reviewer as R
+actor Housekeeping as S
+
+Guest -> H : POST /v1/requests
+note over H : Validate active stay and room.\nDedupe on stay + request key.
+H -> DB : Insert case and case.received
+H --> Guest : case ID, received
+R -> H : GET /v1/status
+H --> R : Case awaiting review
+R -> H : POST /v1/cases/{id}/approve
+H -> DB : Queue work + set case in_progress
+H --> R : work ID, queued
+S -> H : GET /v1/work
+H --> S : Work card and due time
+alt Staff available
+  S -> H : POST /v1/work/{id}/claim
+  H -> DB : Assign once, persist work.claimed
+  S -> H : POST /v1/work/{id}/complete
+  H -> DB : Verify assignee, complete work and case
+else Still queued past deadline
+  H -> DB : Persist work.escalated when observed
+end
+Guest -> H : GET /v1/status?after=cursor
+H -> DB : Read ordered events scoped to the stay
+H --> Guest : Status and cursor for replay
+@enduml

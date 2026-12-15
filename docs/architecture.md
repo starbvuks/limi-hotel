@@ -1,25 +1,8 @@
 # LIMI Hotel architecture
 
-[Visual map of the guest, housekeeping and room-control flows](system-map.html)
-
-[Technical diagrams for placement, request paths and recovery](technical-architecture.html) · [Property scaling design and commissioning gates](property-scale-design.md)
+[Engineering diagrams and agent responsibilities](maps/README.md) · [Property scaling design and commissioning gates](property-scale-design.md)
 
 ## Data and control
-
-```mermaid
-flowchart LR
-    App["Native guest and staff apps"] -->|"Typed requests and cursor reads"| H["LIMI harness"]
-    B["Bifrost scopes and revocations"] --> H
-    H --> W["Room intake / independent reviewer / staff work"]
-    W --> DB[("Cases, claims, room actions, append-only event journal")]
-    DB -->|"Cursor relay"| App
-    DB -. "Private GitHub projection contract" .-> Board["Property Projects board with room filters"]
-    Git["Shared deployment repo and a versioned repo per room"] -->|"Reviewed releases"| H
-    H -->|"Leased command and room-scoped authorization"| R201["Room 201 worker"]
-    H -->|"Leased command and room-scoped authorization"| R202["Room 202 worker"]
-    R201 --> HA["LIMI Home Assistant or simulated device adapter"]
-    R202 --> HA
-```
 
 | Component | Cardinality and placement | Source of truth and recovery |
 | --- | --- | --- |

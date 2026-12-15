@@ -1,6 +1,6 @@
 # LIMI Hotel property scale design
 
-[Technical diagrams](technical-architecture.html) · [Runnable pilot architecture](architecture.md) · [Pilot verification](verification.md)
+[Engineering diagrams and agent responsibilities](maps/README.md) · [Runnable pilot architecture](architecture.md) · [Pilot verification](verification.md)
 
 ## The design in one example
 
