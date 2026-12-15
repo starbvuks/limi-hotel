@@ -16,6 +16,10 @@ input_boolean:
     name: Simulated room 202 lamp source
   pilot_202_door_source:
     name: Simulated room 202 door source
+  pilot_301_lamp_source:
+    name: Simulated room 301 lamp source
+  pilot_301_door_source:
+    name: Simulated room 301 door source
 input_number:
   pilot_201_temperature_source:
     name: Simulated room 201 temperature source
@@ -30,6 +34,13 @@ input_number:
     max: 40
     step: 0.1
     initial: 22.4
+    unit_of_measurement: "°C"
+  pilot_301_temperature_source:
+    name: Simulated room 301 temperature source
+    min: 10
+    max: 40
+    step: 0.1
+    initial: 21.8
     unit_of_measurement: "°C"
 template:
   - light:
@@ -57,6 +68,18 @@ template:
           - action: input_boolean.turn_off
             target:
               entity_id: input_boolean.pilot_202_lamp_source
+      - name: Simulated Room 301 Lamp
+        default_entity_id: light.pilot_301_lamp
+        unique_id: limi_hotel_pilot_301_lamp
+        state: "{{ is_state('input_boolean.pilot_301_lamp_source', 'on') }}"
+        turn_on:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.pilot_301_lamp_source
+        turn_off:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.pilot_301_lamp_source
   - sensor:
       - name: Simulated Room 201 Temperature
         default_entity_id: sensor.pilot_201_temperature
@@ -72,6 +95,13 @@ template:
         unit_of_measurement: "°C"
         availability: "{{ is_number(states('input_number.pilot_202_temperature_source')) }}"
         state: "{{ states('input_number.pilot_202_temperature_source') }}"
+      - name: Simulated Room 301 Temperature
+        default_entity_id: sensor.pilot_301_temperature
+        unique_id: limi_hotel_pilot_301_temperature
+        device_class: temperature
+        unit_of_measurement: "°C"
+        availability: "{{ is_number(states('input_number.pilot_301_temperature_source')) }}"
+        state: "{{ states('input_number.pilot_301_temperature_source') }}"
     binary_sensor:
       - name: Simulated Room 201 Door
         default_entity_id: binary_sensor.pilot_201_door
@@ -83,3 +113,8 @@ template:
         unique_id: limi_hotel_pilot_202_door
         device_class: door
         state: "{{ is_state('input_boolean.pilot_202_door_source', 'on') }}"
+      - name: Simulated Room 301 Door
+        default_entity_id: binary_sensor.pilot_301_door
+        unique_id: limi_hotel_pilot_301_door
+        device_class: door
+        state: "{{ is_state('input_boolean.pilot_301_door_source', 'on') }}"

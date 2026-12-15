@@ -1,0 +1,22 @@
+name: Room operations
+description: Case, work order or incident projection
+title: "[Room operations] "
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options: [Request, Work order, Incident]
+    validations:
+      required: true
+  - type: input
+    id: correlation
+    attributes:
+      label: Opaque correlation ID
+    validations:
+      required: true
+  - type: textarea
+    id: detail
+    attributes:
+      label: Approved operational summary
+      description: Exclude guest information, credentials and sensor histories.

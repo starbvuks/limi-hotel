@@ -1,0 +1,11 @@
+name: Validate room manifest
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  schema:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - if: ${{ hashFiles('room.json') != '' }}
+        run: python3 validate_room.py

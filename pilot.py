@@ -8,6 +8,7 @@ from pathlib import Path
 import secrets
 import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
 from time import monotonic, sleep, time
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
@@ -18,6 +19,7 @@ TOOLS = json.loads((ROOT / "config/tools.json").read_text())
 WORKSPACES = json.loads((ROOT / "config/workspaces.json").read_text())["workspaces"]
 IDENTITY = Path(os.getenv("PILOT_IDENTITY", "/run/pilot/identity.json"))
 DB = Path(os.getenv("PILOT_DB", "/data/hotel.db"))
+WORK_DEADLINE = int(os.getenv("PILOT_WORK_DEADLINE_SECONDS", PROPERTY["escalate_after_seconds"]))
 
 SCHEMA = """
 PRAGMA journal_mode=WAL;
@@ -33,6 +35,11 @@ CREATE TABLE IF NOT EXISTS cases (
 CREATE TABLE IF NOT EXISTS work (
   id TEXT PRIMARY KEY, case_id TEXT UNIQUE, status TEXT, assignee TEXT, due REAL
 );
+CREATE INDEX IF NOT EXISTS work_due ON work(status,due);
+CREATE TABLE IF NOT EXISTS handoffs (work_id TEXT PRIMARY KEY, target TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS deadline_notices (work_id TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS property_clock (id INTEGER PRIMARY KEY CHECK(id=1), phase TEXT NOT NULL);
+INSERT OR IGNORE INTO property_clock VALUES(1,'day');
 CREATE TABLE IF NOT EXISTS actions (
   id TEXT PRIMARY KEY, stay TEXT, room TEXT, request_key TEXT, capability TEXT,
   value INTEGER, status TEXT, lease TEXT, until REAL, verified INTEGER,
@@ -119,12 +126,133 @@ def expire(db):
     for stay in expired:
         end_stay(db, stay["id"], stay["room"], "expired")
     overdue = db.execute("""
-        SELECT w.id,c.stay,c.room FROM work w JOIN cases c ON c.id=w.case_id
-        WHERE w.status='queued' AND w.due<=?
+        SELECT w.id,w.status,c.stay,c.room FROM work w JOIN cases c ON c.id=w.case_id
+        WHERE w.status IN ('queued','claimed') AND w.due<=?
+        AND NOT EXISTS (SELECT 1 FROM deadline_notices n WHERE n.work_id=w.id)
     """, (now,)).fetchall()
     for task in overdue:
-        db.execute("UPDATE work SET status='escalated' WHERE id=?", (task["id"],))
+        if task["status"] == "queued":
+            db.execute("UPDATE work SET status='escalated' WHERE id=?", (task["id"],))
+        db.execute("INSERT INTO deadline_notices VALUES(?)", (task["id"],))
         mark(db, "work.escalated", {"id": task["id"], "to": "reviewer"}, task["stay"], task["room"])
+
+
+def run_deadlines():
+    while True:
+        sleep(1)
+        db = connect()
+        try:
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                expire(db)
+        except sqlite3.Error:
+            logging.exception("Could not advance pilot deadlines")
+        finally:
+            db.close()
+
+
+def roster(db):
+    phase = one(db, "SELECT phase FROM property_clock WHERE id=1")["phase"]
+    minute = PROPERTY["rehearsal_clock"][phase]
+    return {
+        "phase": phase,
+        "clock": f"{minute // 60:02d}:{minute % 60:02d}",
+        "staff": {
+            actor: {**entry, "active": entry["starts"] <= minute < entry["ends"]}
+            for actor, entry in PROPERTY["staff"].items()
+        },
+    }
+
+
+def staff_scope(shifts, actor, floor):
+    entry = shifts["staff"].get(actor)
+    need(entry is not None, 403, "staff_grant_unknown")
+    need(entry["active"], 403, "shift_inactive")
+    need(floor in entry["floors"], 403, "floor_scope_denied")
+
+
+def work_cards(db, actor, role):
+    shifts = roster(db)
+    rows = db.execute("""SELECT w.id,w.status,w.assignee,w.due,c.room,c.quantity,c.id AS case_id,
+            h.target AS handoff_to, n.work_id IS NOT NULL AS overdue
+        FROM work w JOIN cases c ON c.id=w.case_id
+        LEFT JOIN handoffs h ON h.work_id=w.id
+        LEFT JOIN deadline_notices n ON n.work_id=w.id
+        WHERE w.status IN ('queued','escalated','claimed') ORDER BY w.due,w.id""")
+    cards = []
+    for row in rows:
+        card = dict(row)
+        floor = PROPERTY["rooms"][card["room"]]["floor"]
+        card.update(floor=floor, queue=PROPERTY["floors"][floor]["housekeeping_queue"])
+        if role == "reviewer":
+            card["actions"] = ["handoff"] if card["status"] == "claimed" else []
+        else:
+            entry = shifts["staff"][actor]
+            if not entry["active"] or floor not in entry["floors"]:
+                continue
+            if card["status"] in ("queued", "escalated"):
+                card["actions"] = ["claim"]
+            elif card["handoff_to"] == actor:
+                card["actions"] = ["accept"]
+            elif card["assignee"] == actor:
+                card["actions"] = [] if card["handoff_to"] else ["complete"]
+            else:
+                continue
+        cards.append(card)
+    return {"cards": cards, "phase": shifts["phase"], "clock": shifts["clock"],
+            "coverage": shifts["staff"].get(actor) if role == "staff" else shifts["staff"]}
+
+
+def handoff(db, task, target, floor):
+    need(task["status"] == "claimed", 409, "claim_required")
+    need(target != task["assignee"], 409, "already_assigned")
+    staff_scope(roster(db), target, floor)
+    if target != task["handoff_to"]:
+        db.execute("""INSERT INTO handoffs VALUES(?,?)
+                      ON CONFLICT(work_id) DO UPDATE SET target=excluded.target""", (task["id"], target))
+        mark(db, "work.handoff_requested",
+             {"id": task["id"], "case": task["case_id"],
+              "staff": {"from": task["assignee"], "to": target}}, task["stay"], task["room"])
+    return {"status": "handoff_pending"}
+
+
+def change_work(db, actor, role, work, action, body):
+    scope(role, "reviewer" if action == "handoff" else "staff")
+    task = one(db, """SELECT w.*,c.stay,c.room,h.target AS handoff_to FROM work w
+        JOIN cases c ON c.id=w.case_id LEFT JOIN handoffs h ON h.work_id=w.id
+        WHERE w.id=?""", work)
+    floor = PROPERTY["rooms"][task["room"]]["floor"]
+    if action == "handoff":
+        target = body.get("target")
+        need(isinstance(target, str) and target in PROPERTY["staff"], 400, "staff_target_unknown")
+        return handoff(db, task, target, floor)
+    staff_scope(roster(db), actor, floor)
+    status = task["status"]
+    if action == "claim":
+        if task["assignee"] == actor and status == "claimed":
+            return {"status": status}
+        need(status in ("queued", "escalated"), 409, "work_unavailable")
+        db.execute("UPDATE work SET status='claimed',assignee=? WHERE id=?", (actor, work))
+        event, status = "work.claimed", "claimed"
+    elif action == "accept":
+        need(status == "claimed", 409, "claim_required")
+        if task["handoff_to"] is None and task["assignee"] == actor:
+            return {"status": status}
+        need(task["handoff_to"] == actor, 403, "handoff_target_required")
+        db.execute("UPDATE work SET assignee=? WHERE id=?", (actor, work))
+        db.execute("DELETE FROM handoffs WHERE work_id=?", (work,))
+        event = "work.handoff_accepted"
+    else:
+        need(task["assignee"] == actor and status in ("claimed", "completed"), 409, "claim_required")
+        if status == "completed":
+            return {"status": status}
+        need(task["handoff_to"] is None, 409, "handoff_pending")
+        db.execute("UPDATE work SET status='completed' WHERE id=?", (work,))
+        db.execute("UPDATE cases SET status='completed' WHERE id=?", (task["case_id"],))
+        trace(db, "work.complete", "staff_confirmed", task["stay"], task["room"], task["case_id"])
+        event, status = "work.completed", "completed"
+    mark(db, event, {"id": work, "case": task["case_id"], "staff": actor}, task["stay"], task["room"])
+    return {"status": status}
 
 
 def end_stay(db, stay, room, reason):
@@ -142,11 +270,17 @@ def status(db, role, stay, query):
     if role == "guest":
         rows = db.execute("""SELECT seq,kind,data,at FROM events WHERE stay=? AND seq>?
                              AND kind NOT LIKE 'tool.%' ORDER BY seq LIMIT 100""", (stay, after))
-        cases = db.execute("SELECT id,quantity,status FROM cases WHERE stay=? ORDER BY created", (stay,))
+        cases = db.execute("""SELECT c.id,c.quantity,c.status,
+            CASE WHEN h.work_id IS NOT NULL THEN 'handoff_pending' ELSE w.status END AS delivery
+            FROM cases c LEFT JOIN work w ON w.case_id=c.id
+            LEFT JOIN handoffs h ON h.work_id=w.id WHERE c.stay=? ORDER BY c.created""", (stay,))
     else:
         rows = db.execute("SELECT seq,kind,data,at,room FROM events WHERE seq>? ORDER BY seq LIMIT 100", (after,))
         cases = db.execute("SELECT id,room,quantity,status FROM cases ORDER BY created")
     events = [{**dict(row), "data": json.loads(row["data"])} for row in rows]
+    if role == "guest":
+        for event in events:
+            event["data"].pop("staff", None)
     return {"cursor": events[-1]["seq"] if events else after, "events": events,
             "cases": [dict(case) for case in cases]}
 
@@ -203,18 +337,16 @@ def dispatch(db, method, path, query, body, header):
         return {"page": name, "content": (ROOT / f"wiki/{name}.md").read_text()}
     if method == "GET" and path == "/v1/work":
         scope(role, "staff", "reviewer")
-        rows = db.execute("""SELECT w.id,w.status,w.assignee,w.due,c.room,c.quantity,c.id AS case_id
-            FROM work w JOIN cases c ON c.id=w.case_id WHERE w.status IN ('queued','escalated')
-            OR (w.status='claimed' AND (w.assignee=? OR ?='reviewer')) ORDER BY w.due""", (actor, role))
-        cards = []
-        for row in rows:
-            card = dict(row)
-            card["queue"] = PROPERTY["housekeeping_queue"]
-            card["actions"] = {"queued": ["claim"], "claimed": ["complete"], "escalated": ["claim"]}[card["status"]]
-            cards.append(card)
-        return {"cards": cards}
+        return work_cards(db, actor, role)
     need(method == "POST", 404, "endpoint_not_found")
     parts = path.split("/")
+    if path == "/v1/rehearsal/clock":
+        scope(role, "operator")
+        phase = body.get("phase")
+        need(isinstance(phase, str) and phase in PROPERTY["rehearsal_clock"], 400, "unknown_shift_phase")
+        db.execute("UPDATE property_clock SET phase=? WHERE id=1", (phase,))
+        mark(db, "clock.rehearsed", {"phase": phase})
+        return roster(db)
     if path == "/v1/stays/invite":
         scope(role, "operator")
         room = body.get("room")
@@ -251,31 +383,15 @@ def dispatch(db, method, path, query, body, header):
         prior = db.execute("SELECT id,status FROM work WHERE case_id=?", (case["id"],)).fetchone()
         if prior:
             return dict(prior)
-        work, due = new_id(), time() + PROPERTY["escalate_after_seconds"]
+        work, due = new_id(), time() + WORK_DEADLINE
         db.execute("INSERT INTO work VALUES(?,?,?,NULL,?)", (work, case["id"], "queued", due))
         db.execute("UPDATE cases SET status='in_progress' WHERE id=?", (case["id"],))
         mark(db, "work.queued", {"id": work, "case": case["id"], "due": due}, case["stay"], case["room"])
         return {"id": work, "status": "queued"}
     if path.startswith("/v1/work/"):
-        scope(role, "staff")
-        parts = path.split("/")
-        need(len(parts) == 5 and parts[4] in ("claim", "complete"), 404, "unknown_work_action")
-        task = one(db, """SELECT w.*,c.stay,c.room FROM work w JOIN cases c ON c.id=w.case_id
-                         WHERE w.id=?""", parts[3])
-        if parts[4] == "claim":
-            if task["assignee"] == actor and task["status"] == "claimed":
-                return {"status": "claimed"}
-            need(task["status"] in ("queued", "escalated"), 409, "work_unavailable")
-            db.execute("UPDATE work SET status='claimed',assignee=? WHERE id=?", (actor, task["id"]))
-            mark(db, "work.claimed", {"id": task["id"], "case": task["case_id"]}, task["stay"], task["room"])
-            return {"status": "claimed"}
-        need(task["assignee"] == actor and task["status"] in ("claimed", "completed"), 409, "claim_required")
-        if task["status"] != "completed":
-            db.execute("UPDATE work SET status='completed' WHERE id=?", (task["id"],))
-            db.execute("UPDATE cases SET status='completed' WHERE id=?", (task["case_id"],))
-            mark(db, "work.completed", {"id": task["id"], "case": task["case_id"]}, task["stay"], task["room"])
-            trace(db, "work.complete", "staff_confirmed", task["stay"], task["room"], task["case_id"])
-        return {"status": "completed"}
+        need(len(parts) == 5 and parts[4] in ("claim", "complete", "handoff", "accept"),
+             404, "unknown_work_action")
+        return change_work(db, actor, role, parts[3], parts[4], body)
     if path == "/v1/actions":
         scope(role, "guest")
         room_scope(body, room)
@@ -369,7 +485,6 @@ class Handler(BaseHTTPRequestHandler):
             with db:
                 if self.command == "POST":
                     db.execute("BEGIN IMMEDIATE")
-                    expire(db)
                 result = dispatch(db, self.command, path.path, parse_qs(path.query), body,
                                   self.headers.get("Authorization", ""))
         except Problem as exc:
@@ -400,6 +515,7 @@ def main():
     DB.parent.mkdir(parents=True, exist_ok=True)
     with connect() as db:
         db.executescript(SCHEMA)
+    Thread(target=run_deadlines, daemon=True).start()
     ThreadingHTTPServer((os.getenv("PILOT_BIND", "127.0.0.1"), 8777), Handler).serve_forever()
 
 

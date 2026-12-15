@@ -5,7 +5,8 @@
     "limi-hotel",
     "limi-hotel-room-template",
     "limi-hotel-room-201",
-    "limi-hotel-room-202"
+    "limi-hotel-room-202",
+    "limi-hotel-room-301"
   ],
   "fields": {
     "Room": {
@@ -26,6 +27,7 @@
         "In progress",
         "Queued",
         "Claimed",
+        "Handoff pending",
         "Escalated",
         "Completed",
         "Closed"
@@ -39,6 +41,16 @@
     },
     "Due": {
       "type": "DATE"
+    },
+    "Floor": {
+      "type": "TEXT"
+    },
+    "Shift": {
+      "type": "SINGLE_SELECT",
+      "options": [
+        "Day",
+        "Evening"
+      ]
     }
   },
   "views": [
@@ -49,6 +61,18 @@
     {
       "name": "Room 202",
       "filter": "room:202"
+    },
+    {
+      "name": "Room 301",
+      "filter": "room:301"
+    },
+    {
+      "name": "Floor 02",
+      "filter": "floor:02"
+    },
+    {
+      "name": "Floor 03",
+      "filter": "floor:03"
     },
     {
       "name": "Housekeeping",

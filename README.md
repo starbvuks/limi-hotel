@@ -1,6 +1,10 @@
 # LIMI Hotel pilot
 
-A greenfield, two-room hotel scaffold. Run it locally with Docker Compose. It uses synthetic guests, simulated room devices and local Bifrost-style grants.
+A greenfield hotel pilot with three rooms across two floors. It runs in Docker Compose with synthetic guests, simulated room devices and local Bifrost-style grants.
+
+## Two-floor shift rehearsal
+
+Start the isolated rehearsal with `bash scripts/shifts.sh up`. Open the [Guest dashboard](http://127.0.0.1:18780/hotel/guest) and follow the [self-test and founder walkthrough](docs/shift-rehearsal.md). Run `bash scripts/shifts.sh demo` for the full two-room API and outage replay when the browser rehearsal is idle. The rehearsal has its own Compose project, volumes, grants and loopback ports.
 
 ## Start and replay the pilot
 
@@ -25,7 +29,7 @@ bash scripts/start-pilot.sh
 docker compose --profile ui up -d --build --wait dashboard
 ```
 
-1. Open [Guest](http://127.0.0.1:18778/hotel/guest), check into either room and request towels.
+1. Open [Guest](http://127.0.0.1:18778/hotel/guest), check in and request towels.
 2. Open [Review](http://127.0.0.1:18778/hotel/review) and dispatch the request.
 3. Open [Housekeeping](http://127.0.0.1:18778/hotel/housekeeping), claim the job and complete it.
 4. Return to **Guest** to see **Completed**. Try the simulated lamp and check out when finished.
@@ -41,12 +45,12 @@ docker compose --profile ha run --rm --no-deps home-assistant python -m homeassi
 docker compose --profile ha up -d home-assistant
 ```
 
-Connect to the isolated container on port 18123 of the loopback interface. Complete its separate onboarding and check the six entities in **Developer tools → States**. Create areas with the manifest IDs and assign each entity in the entity registry. Entity area assignment is an onboarding action. The YAML defines the entities as soon as Home Assistant starts.
+Connect to the isolated container on port 18123 of the loopback interface. Complete its separate onboarding and check the nine entities in **Developer tools → States**. Create areas with the manifest IDs and assign each entity in the entity registry. Entity area assignment is an onboarding action. The YAML defines the entities as soon as Home Assistant starts.
 
 For a real adapter run, put a token from the isolated Home Assistant instance in the existing private `.pilot/ha.token` file through the local secret store or editor. Set `DEVICE_BACKEND=home-assistant` for Compose, then recreate the workers. The adapter only calls its manifest-bound light and reads its two scoped sensors. Confirm the command by reading the light entity state. Use a separate instance or room-scoped gateway credentials for real equipment. The optional HA profile needs to be included when stopping it.
 
 ```sh
-DEVICE_BACKEND=home-assistant docker compose --profile ha up -d --force-recreate room-201 room-202
+DEVICE_BACKEND=home-assistant docker compose --profile ha up -d --force-recreate room-201 room-202 room-301
 docker compose --profile ha stop
 ```
 

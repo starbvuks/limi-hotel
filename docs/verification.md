@@ -18,3 +18,9 @@ Executed in the isolated `limi-hotel-pilot` Docker Compose project on 15 Decembe
 Runnable locally now: durable single-host workflows, scoped simulator grants, room manifests, simulated device and sensor adapter, cursor replay, private repository sources, and Home Assistant configuration validation.
 
 Pending site integration: GitHub remote setup and board writer, deployment runner and host selection, native voice and staff app wiring, real PMS or check-in webhooks, Bifrost issuer, external training, and real room entity binding and device verification.
+
+## Two-floor shift rehearsal
+
+The isolated `limi-hotel-shifts` Compose run validated Rooms 201, 202 and 301 and served the dashboard on loopback port 18780. `bash scripts/shifts.sh demo` used simultaneous stays on Floors 02 and 03 and observed both active floor restrictions and an off-shift denial. The original assignee and deadline survived a shift change until the named recipient accepted the work. One unclaimed order escalated while the client only polled. Housekeeping completed another order with Room 202's worker stopped. Its queued lamp command was verified after the worker came back. Both guest grants were rejected after checkout.
+
+The optional Home Assistant image passed its native configuration check with the added Room 301 bindings. The rehearsal used the simulated device backend. See the [browser walkthrough](shift-rehearsal.md) for the exact clicks and the room-worker stop and start commands.

@@ -36,10 +36,11 @@
     },
     "staff": {
       "identity": "individual staff grant",
-      "scope": "floor 02 housekeeping coverage",
+      "scope": "active shift and assigned floor coverage from property.json",
       "tools": [
         "work.list",
         "work.claim",
+        "work.accept_handoff",
         "work.complete",
         "wiki.read"
       ]
@@ -49,6 +50,7 @@
       "scope": "property review queue",
       "tools": [
         "case.approve",
+        "work.request_handoff",
         "case.status",
         "work.list",
         "wiki.read",
@@ -62,6 +64,7 @@
     "review",
     "dispatch",
     "claim",
+    "handoff when needed",
     "completion"
   ],
   "channel_mapping": {

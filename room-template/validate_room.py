@@ -11,7 +11,8 @@ def validate(room):
     assert set(entities) == {"light", "temperature", "door"}
     for key, domain in (("light", "light"), ("temperature", "sensor"), ("door", "binary_sensor")):
         assert re.fullmatch(rf"{domain}\.[a-z][a-z0-9_]*", entities[key])
-    assert room["floor"] == "02"
+    assert re.fullmatch(r"[0-9]{2}", room["floor"])
+    assert room["deployment"]["placement"] == f"floor-{room['floor']}"
     assert room["property"] == "pilot-hotel"
     assert room["deployment"]["room_runtime_per_room"] is True
 

@@ -1,11 +1,20 @@
 {
   "property": "pilot-hotel",
-  "floor": "02",
-  "housekeeping_queue": "floor-02-housekeeping",
+  "floors": {
+    "02": {"housekeeping_queue": "floor-02-housekeeping"},
+    "03": {"housekeeping_queue": "floor-03-housekeeping"}
+  },
+  "rehearsal_clock": {"day": 885, "overlap": 895, "evening": 905},
+  "staff": {
+    "staff": {"name": "Day · Floor 02", "starts": 420, "ends": 900, "floors": ["02"]},
+    "staff-floor03": {"name": "Day · Floor 03", "starts": 420, "ends": 900, "floors": ["03"]},
+    "staff-evening": {"name": "Evening · Floors 02 and 03", "starts": 890, "ends": 1380, "floors": ["02", "03"]}
+  },
   "escalate_after_seconds": 900,
   "sensor_max_age_seconds": 120,
   "rooms": {
     "201": {
+      "floor": "02",
       "area": "pilot_room_201",
       "entities": {
         "light": "light.pilot_201_lamp",
@@ -15,6 +24,7 @@
       "baseline_temperature_c": 21.2
     },
     "202": {
+      "floor": "02",
       "area": "pilot_room_202",
       "entities": {
         "light": "light.pilot_202_lamp",
@@ -22,6 +32,16 @@
         "door": "binary_sensor.pilot_202_door"
       },
       "baseline_temperature_c": 22.4
+    },
+    "301": {
+      "floor": "03",
+      "area": "pilot_room_301",
+      "entities": {
+        "light": "light.pilot_301_lamp",
+        "temperature": "sensor.pilot_301_temperature",
+        "door": "binary_sensor.pilot_301_door"
+      },
+      "baseline_temperature_c": 21.8
     }
   }
 }

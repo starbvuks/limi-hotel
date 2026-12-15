@@ -1,8 +1,8 @@
 # LIMI Hotel founder review
 
-**Decision to make:** approve one hotel partner and a two-floor commissioning build. The existing one-floor demo is ready to show the guest, reviewer, housekeeping and room-control flows with synthetic data. Commissioning ready means real staff identity, enforced floor and shift coverage, a verified device gateway, and an agreed recovery procedure. That work is still ahead.
+**Founder decision** — Approve a hotel partner for commissioning. The two-floor rehearsal is ready for a local demo with simulated staff shifts and equipment. Commissioning requires real staff identity and attendance, a scoped device gateway and an agreed recovery procedure.
 
-Start with the [engineering diagrams](maps/README.md), then open the three local [demo views](../README.md#browser-dashboard). Use Room 201 to check in, request towels, dispatch as reviewer, claim and complete as housekeeping, and see the guest status change. Switch on the simulated lamp and check out. The handoff between case authority, physical fulfillment and device verification is the product being demonstrated.
+Start with the [two-floor walkthrough](shift-rehearsal.md) and [engineering diagrams](maps/README.md). Show the wrong-floor claim being blocked, the evening shift accepting a job, and housekeeping finishing while a room worker is offline.
 
 ## How one hotel operates
 
@@ -56,7 +56,7 @@ Store the property timezone, roster recurrence and local override rules. Resolve
 
 ## Security and defensible implementation
 
-The loopback demo uses HTTP, local bearer grants, one staff queue and a shared synthetic dashboard session. The optional Home Assistant profile shares a test credential path across the two workers. These are specific limits of the current implementation. The demo is suitable for a local walkthrough using fixtures. The controls below are commissioning design and acceptance criteria.
+The loopback demo uses HTTP, local bearer grants, two floor queues and a shared synthetic dashboard session. The optional Home Assistant profile shares a test credential path across the three workers. These are specific limits of the current implementation. The demo is suitable for a local walkthrough using fixtures. The controls below are commissioning design and acceptance criteria.
 
 | Failure or abuse scenario | Required control for commissioning |
 | --- | --- |
@@ -74,16 +74,16 @@ Defensible code makes permission decisions and state changes reviewable. Keep an
 
 | Area | Evidence today | Required next proof |
 | --- | --- | --- |
-| Guest, reviewer and staff views | Local Node-RED dashboard exercised a synthetic stay and completed a towel workflow. All three loopback routes returned HTTP 200 in the readiness check. | Two real test identities with overlapping and disjoint coverage. Reassignment across a shift, denied out-of-zone claims and preserved SLA. Native app clients are later integrations. |
-| Room controls | Two configured simulated rooms, room-scoped worker grants, a verified simulator light change, lease replacement and checkout tests. Home Assistant YAML passed the native configuration check. | One approved physical device, gateway identity, stale-data behavior, competing writer protection and observed read-back after recovery. |
-| State and continuity | Single-property SQLite, one configured floor and queue, dedupe and replay. The pilot advances overdue work on application write activity. | Explicit property, zone and roster data. Independent deadline processing with recoverable state. Rehearse backup restore and a zone outage. |
-| Auth and transport | Local simulation, synthetic roles and loopback bindings. The current staff API has no per-shift or per-zone authorization. | Actual Bifrost and staff identity, scoped production transport, short-lived grants and defensive review of boundaries before any real guest data. |
+| Guest, reviewer and staff views | Local Node-RED dashboard for guest, review and housekeeping. Synthetic day and evening staff cover different floors. The harness enforces scope and preserves the work deadline through a handoff. | Real staff identities, attendance, supervisor coverage and native clients. |
+| Room controls | Three configured simulated rooms, room-scoped worker grants, a verified simulator light change, lease replacement and checkout tests. Home Assistant YAML passed the native configuration check. | One approved physical device, gateway identity, stale-data behavior, competing writer protection and observed read-back after recovery. |
+| State and continuity | Single-property SQLite, two floor queues, dedupe, replay and independent deadline processing. Staff service continues during a room-worker stop. | Rehearse backup restore and a whole device zone outage. |
+| Auth and transport | Local simulation, synthetic roles, server-enforced floor and shift grants and loopback bindings. | Actual Bifrost and staff identity, scoped production transport, short-lived grants and defensive review of boundaries before any real guest data. |
 | Deployment and integrations | Compose host profiles, GitHub-ready local repo sources, room manifests and CI definitions. | Private GitHub target and approvals, protected artifact runner and installed property host. Verify the narrow Projects bridge, stay authority and real device adapter. |
 | Scale and model behavior | Written scale profiles, typed tools and deterministic pilot routing. | Two-floor commissioning, then replay and access isolation across two properties with the same room label. Native voice, model training and larger-site capacity evidence remain separate work. |
 
 ### Build order and founder inputs
 
-1. **Build the two-floor operations slice locally.** Add versioned zones, roster, coverage, state transitions, durable deadlines and separate staff identities. Preserve case IDs and audit continuity. Show one late-shift handoff, one absent staff member, one denied claim and one device zone offline while staff service continues.
+1. **Rehearse the two-floor pilot.** Follow the walkthrough with the founder, including the scope rejection, accepted shift handoff, late order and one stopped room worker.
 2. **Commission one site.** Confirm the property and responsible operator, test floors, eligible day and night coverage, one safe lighting entity, network segments, and the Bifrost and check-in integration owners. Agree on recovery objectives, controlled physical fallback and an independent security review before accepting live guest data.
 3. **Repeat on a distinct property.** Reuse the pinned release with different staffing and equipment. Establish that history, events, connections and device scopes stay isolated through rollout and recovery. The release and rollback paths must be reproducible by the site operator.
 

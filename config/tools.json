@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "context_version": 1,
   "router": "deterministic typed pilot",
   "tools": {
@@ -96,6 +96,20 @@
     "telemetry.record_correction": {
       "method": "POST",
       "path": "/v1/telemetry/correction"
+    },
+    "work.request_handoff": {
+      "method": "POST",
+      "path": "/v1/work/{id}/handoff",
+      "fields": {
+        "target": {
+          "type": "string",
+          "source": "property.staff"
+        }
+      }
+    },
+    "work.accept_handoff": {
+      "method": "POST",
+      "path": "/v1/work/{id}/accept"
     }
   },
   "instrumentation": [

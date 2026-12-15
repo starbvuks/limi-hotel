@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare three private local Git repositories for the approved GitHub bootstrap."""
+"""Prepare private local Git repositories for the approved GitHub bootstrap."""
 from pathlib import Path
 import shutil
 import subprocess
@@ -9,6 +9,7 @@ sources = {
     "limi-hotel-room-template": root / "room-template",
     "limi-hotel-room-201": root / "rooms/201",
     "limi-hotel-room-202": root / "rooms/202",
+    "limi-hotel-room-301": root / "rooms/301",
 }
 destinations = root / ".pilot/repositories"
 destinations.mkdir(parents=True, exist_ok=True)

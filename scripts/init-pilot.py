@@ -7,13 +7,15 @@ from pathlib import Path
 import secrets
 
 os.umask(0o077)
-root = Path(__file__).resolve().parents[1] / ".pilot"
-root.mkdir(exist_ok=True)
+project = Path(__file__).resolve().parents[1]
+root = project / os.environ.get("PILOT_STATE_DIR", ".pilot")
+root.mkdir(parents=True, exist_ok=True)
+property_config = json.loads((project / "config/property.json").read_text())
+actors = [("operator", "operator", None), ("reviewer", "reviewer", None)]
+actors.extend((actor, "staff", None) for actor in property_config["staff"])
+actors.extend((f"room-{room}", "room", room) for room in property_config["rooms"])
 identities = {}
-for actor, role, room in (
-    ("operator", "operator", None), ("reviewer", "reviewer", None),
-    ("staff", "staff", None), ("room-201", "room", "201"), ("room-202", "room", "202"),
-):
+for actor, role, room in actors:
     path = root / (actor + ".token")
     try:
         with path.open("x") as handle:
@@ -30,13 +32,16 @@ for actor, role, room in (
 
 path = root / "identity.json"
 data = json.dumps(identities, indent=2)
-if path.exists() and path.read_text() != data:
+old = json.loads(path.read_text()) if path.exists() else {}
+if any(identities.get(actor) != entry for actor, entry in old.items()):
     raise SystemExit("Stored grant definitions differ. Stop and reconcile the existing pilot credentials.")
-if not path.exists():
-    path.write_text(data)
+if identities != old:
+    candidate = path.with_suffix(".new")
+    candidate.write_text(data)
+    candidate.replace(path)
 try:
     with (root / "ha.token").open("x"):
         pass
 except FileExistsError:
     pass
-print("Local pilot grants ready in .pilot/.")
+print("Local pilot grants ready.")

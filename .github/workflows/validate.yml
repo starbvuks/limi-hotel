@@ -11,5 +11,9 @@ jobs:
       - run: python3 -m compileall -q pilot.py worker.py scripts
       - run: bash scripts/start-pilot.sh
       - run: python3 scripts/demo.py
+      - run: bash scripts/shifts.sh up
+      - run: bash scripts/shifts.sh demo
+      - if: always()
+        run: bash scripts/shifts.sh stop
       - if: always()
         run: docker compose stop

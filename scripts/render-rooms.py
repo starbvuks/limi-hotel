@@ -15,8 +15,10 @@ args = parser.parse_args()
 property_config = json.loads((root / "config/property.json").read_text())
 template = root / "room-template"
 for room, entry in property_config["rooms"].items():
-    data = {"room": room, "property": property_config["property"], "floor": property_config["floor"],
-            **entry, "deployment": {"room_runtime_per_room": True, "placement": "floor-02"}}
+    floor = entry["floor"]
+    assert floor in property_config["floors"], f"Room {room}: unknown floor {floor}"
+    data = {"room": room, "property": property_config["property"], "floor": floor,
+            **entry, "deployment": {"room_runtime_per_room": True, "placement": f"floor-{floor}"}}
     validate(data)
     target = root / "rooms" / room
     if not args.check:
@@ -26,4 +28,4 @@ for room, entry in property_config["rooms"].items():
     for path in template.rglob("*"):
         if path.is_file() and "__pycache__" not in path.parts:
             assert (target / path.relative_to(template)).read_bytes() == path.read_bytes(), path
-print("Both room repositories match their template and property manifest.")
+print("All room repositories match their template and property manifest.")

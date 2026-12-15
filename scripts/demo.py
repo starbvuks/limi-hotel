@@ -16,7 +16,7 @@ API = "http://127.0.0.1:" + os.getenv("PILOT_PORT", "18777")
 
 
 def grant(actor):
-    return (ROOT / ".pilot" / f"{actor}.token").read_text()
+    return (ROOT / os.getenv("PILOT_STATE_DIR", ".pilot") / f"{actor}.token").read_text()
 
 
 def call(path, token="", body=None, expected=200):

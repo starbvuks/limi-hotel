@@ -1,17 +1,18 @@
 name: limi-hotel-pilot
 x-runtime: &runtime
   build: .
-  image: limi-hotel-pilot:local
+  image: ${COMPOSE_PROJECT_NAME:-limi-hotel-pilot}:local
   read_only: true
   tmpfs: [/tmp]
   cap_drop: [ALL]
   labels:
-    limi.owner: limi-hotel/pilot
+    limi.owner: limi-hotel/${COMPOSE_PROJECT_NAME:-limi-hotel-pilot}
 services:
   harness:
     <<: *runtime
     environment:
       PILOT_BIND: 0.0.0.0
+      PILOT_WORK_DEADLINE_SECONDS: ${PILOT_WORK_DEADLINE_SECONDS:-900}
     ports:
       - "127.0.0.1:${PILOT_PORT:-18777}:8777"
     healthcheck:
@@ -21,15 +22,15 @@ services:
       retries: 8
     volumes:
       - harness-data:/data
-      - ./.pilot/identity.json:/run/pilot/identity.json:ro
+      - ${PILOT_STATE_DIR:-./.pilot}/identity.json:/run/pilot/identity.json:ro
   room-201:
     <<: *runtime
     command: [python, worker.py, "201"]
     depends_on: [harness]
     volumes:
       - room-201-data:/data
-      - ./.pilot/room-201.token:/run/pilot/room.token:ro
-      - ./.pilot/ha.token:/run/pilot/ha.token:ro
+      - ${PILOT_STATE_DIR:-./.pilot}/room-201.token:/run/pilot/room.token:ro
+      - ${PILOT_STATE_DIR:-./.pilot}/ha.token:/run/pilot/ha.token:ro
     environment: &room_env
       PILOT_API: http://harness:8777
       DEVICE_BACKEND: ${DEVICE_BACKEND:-simulator}
@@ -40,30 +41,41 @@ services:
     depends_on: [harness]
     volumes:
       - room-202-data:/data
-      - ./.pilot/room-202.token:/run/pilot/room.token:ro
-      - ./.pilot/ha.token:/run/pilot/ha.token:ro
+      - ${PILOT_STATE_DIR:-./.pilot}/room-202.token:/run/pilot/room.token:ro
+      - ${PILOT_STATE_DIR:-./.pilot}/ha.token:/run/pilot/ha.token:ro
+    environment: *room_env
+  room-301:
+    <<: *runtime
+    command: [python, worker.py, "301"]
+    depends_on: [harness]
+    volumes:
+      - room-301-data:/data
+      - ${PILOT_STATE_DIR:-./.pilot}/room-301.token:/run/pilot/room.token:ro
+      - ${PILOT_STATE_DIR:-./.pilot}/ha.token:/run/pilot/ha.token:ro
     environment: *room_env
   dashboard:
     profiles: [ui]
     build: ./dashboard
-    image: limi-hotel-dashboard:local
+    image: ${COMPOSE_PROJECT_NAME:-limi-hotel-pilot}-dashboard:local
     depends_on:
       harness:
         condition: service_healthy
     ports:
       - "127.0.0.1:${PILOT_DASHBOARD_PORT:-18778}:1880"
     labels:
-      limi.owner: limi-hotel/pilot
+      limi.owner: limi-hotel/${COMPOSE_PROJECT_NAME:-limi-hotel-pilot}
     volumes:
       - dashboard-data:/data
-      - ./.pilot/operator.token:/run/pilot/operator.token:ro
-      - ./.pilot/reviewer.token:/run/pilot/reviewer.token:ro
-      - ./.pilot/staff.token:/run/pilot/staff.token:ro
+      - ${PILOT_STATE_DIR:-./.pilot}/operator.token:/run/pilot/operator.token:ro
+      - ${PILOT_STATE_DIR:-./.pilot}/reviewer.token:/run/pilot/reviewer.token:ro
+      - ${PILOT_STATE_DIR:-./.pilot}/staff.token:/run/pilot/staff.token:ro
+      - ${PILOT_STATE_DIR:-./.pilot}/staff-floor03.token:/run/pilot/staff-floor03.token:ro
+      - ${PILOT_STATE_DIR:-./.pilot}/staff-evening.token:/run/pilot/staff-evening.token:ro
   home-assistant:
     image: ${HA_IMAGE:-ghcr.io/home-assistant/home-assistant@sha256:493a07e8f6530fc640223f4a0a5248f20a61ca2f718bb1d31efbf08a2c5ea28f}
     profiles: [ha]
     labels:
-      limi.owner: limi-hotel/pilot
+      limi.owner: limi-hotel/${COMPOSE_PROJECT_NAME:-limi-hotel-pilot}
     ports:
       - "127.0.0.1:${PILOT_HA_PORT:-18123}:8123"
     volumes:
@@ -72,19 +84,22 @@ services:
 volumes:
   dashboard-data:
     labels:
-      limi.owner: limi-hotel/pilot
+      limi.owner: limi-hotel/${COMPOSE_PROJECT_NAME:-limi-hotel-pilot}
   harness-data:
     external: true
-    name: limi-hotel-pilot_harness-data
+    name: ${COMPOSE_PROJECT_NAME:-limi-hotel-pilot}_harness-data
   room-201-data:
     external: true
-    name: limi-hotel-pilot_room-201-data
+    name: ${COMPOSE_PROJECT_NAME:-limi-hotel-pilot}_room-201-data
   room-202-data:
     external: true
-    name: limi-hotel-pilot_room-202-data
+    name: ${COMPOSE_PROJECT_NAME:-limi-hotel-pilot}_room-202-data
+  room-301-data:
+    external: true
+    name: ${COMPOSE_PROJECT_NAME:-limi-hotel-pilot}_room-301-data
   ha-data:
     external: true
-    name: limi-hotel-pilot_ha-data
+    name: ${COMPOSE_PROJECT_NAME:-limi-hotel-pilot}_ha-data
 networks:
   default:
     ipam:

@@ -22,7 +22,12 @@ health() {
 }
 apply() {
   local candidate="$1"
-  (cd "$candidate" && docker compose config -q && docker compose up -d --build --wait --force-recreate harness room-201 room-202) && health
+  if [[ "$candidate" == "$release" ]]; then
+    (cd "$candidate" && bash scripts/start-pilot.sh --remove-orphans) && health
+  else
+    # An older release may have fewer workers and an older grant initializer.
+    (cd "$candidate" && docker compose up -d --build --wait --remove-orphans) && health
+  fi
 }
 if apply "$release"; then
   printf '%s\n' "$release" > "$root/active-release.tmp"

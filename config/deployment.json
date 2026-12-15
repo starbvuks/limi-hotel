@@ -16,8 +16,8 @@
     "cpu_planning_vcpu": 2,
     "memory_planning_gib": 4,
     "disk_planning_gib": 10,
-    "environment_overrides": ["PILOT_SUBNET", "PILOT_PORT", "PILOT_HA_PORT", "DEVICE_BACKEND", "HA_IMAGE"],
-    "secret_files": [".pilot/identity.json", ".pilot/room-201.token", ".pilot/room-202.token", ".pilot/ha.token"],
-    "volumes": ["harness-data", "room-201-data", "room-202-data", "ha-data"]
+    "environment_overrides": ["PILOT_SUBNET", "PILOT_PORT", "PILOT_HA_PORT", "PILOT_STATE_DIR", "PILOT_WORK_DEADLINE_SECONDS", "DEVICE_BACKEND", "HA_IMAGE"],
+    "secret_files": [".pilot/identity.json", ".pilot/room-201.token", ".pilot/room-202.token", ".pilot/room-301.token", ".pilot/ha.token"],
+    "volumes": ["harness-data", "room-201-data", "room-202-data", "room-301-data", "ha-data"]
   }
 }
