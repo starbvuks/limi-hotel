@@ -35,17 +35,18 @@ cd /Users/s/Documents/Codex/2026-12-15/limi-hotel--pilot
 bash scripts/security.sh ps
 bash scripts/security.sh test
 bash scripts/security.sh audit
+bash scripts/security.sh recovery
 ```
 
-The test uses disposable software passkeys and reserved identities, so run it only against this synthetic property. It reenrolls the four rehearsal accounts on each run, initiates and checks out a synthetic stay, exercises the actual towel workflow, verifies that a wrong-floor staff member cannot claim it, and switches the fixture light both ways. Outside an active rehearsal the test host has no trusted use for these credentials.
+The test uses disposable software passkeys and reserved identities, so run it only against this synthetic property. It reenrolls the four rehearsal accounts on each run, initiates and checks out a synthetic stay, exercises the actual towel workflow, verifies that a wrong-floor staff member cannot claim it, and switches the fixture light both ways. Outside an active rehearsal the test host has no trusted use for these credentials. The recovery command also requires `age` and `age-keygen`. See the [first-property rehearsal](first-property.md) for the local and site recovery boundaries.
 
 To build and activate a new candidate, choose a fresh lowercase tag.
 
 ```bash
-bash scripts/security.sh candidate local-r6
-bash scripts/security.sh approve local-r6 build
-bash scripts/security.sh approve local-r6 security
-bash scripts/security.sh up local-r6
+bash scripts/security.sh candidate local-r7
+bash scripts/security.sh approve local-r7 build
+bash scripts/security.sh approve local-r7 security
+bash scripts/security.sh up local-r7
 bash scripts/security.sh test
 ```
 

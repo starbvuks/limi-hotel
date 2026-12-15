@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 310" role="img" aria-labelledby="title">
+  <title id="title">LIMI lab floor 02, illustrative layout</title>
+  <rect width="640" height="310" fill="#f7f8fa"/>
+  <g font-family="system-ui, sans-serif" fill="#182230">
+    <text x="24" y="36" font-size="22" font-weight="600">LIMI lab · Floor 02</text>
+    <text x="24" y="58" font-size="13">Illustrative layout · dimensions unspecified</text>
+    <g fill="white" stroke="#536377" stroke-width="2">
+      <rect id="pilot_room_201" x="24" y="80" width="292" height="140"/>
+      <rect id="pilot_room_202" x="316" y="80" width="300" height="140"/>
+      <rect x="24" y="220" width="592" height="64" fill="#e7edf3"/>
+    </g>
+    <text x="42" y="108" font-size="17" font-weight="600">201 · Fixture room</text>
+    <text x="42" y="144" font-size="15">Lamp</text>
+    <text id="room_201_lamp" x="162" y="144" font-size="15">Awaiting data</text>
+    <text x="42" y="172" font-size="15">Temperature</text>
+    <text id="room_201_temperature" x="162" y="172" font-size="15">Awaiting data</text>
+    <text x="334" y="108" font-size="17" font-weight="600">202 · Adjacent room</text>
+    <text x="334" y="144" font-size="15">Reserved for later bindings</text>
+    <text x="42" y="258" font-size="15">Corridor</text>
+  </g>
+</svg>

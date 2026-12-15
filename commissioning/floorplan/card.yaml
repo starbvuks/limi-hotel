@@ -1,0 +1,20 @@
+type: custom:floorplan-card
+config:
+  image: /local/limi-floorplan/floor-02.svg
+  rules:
+    - entity: light.pilot_201_lamp
+      element: room_201_lamp
+      state_action:
+        action: call-service
+        service: floorplan.text_set
+        service_data:
+          text: >
+            > return entity.state;
+    - entity: sensor.pilot_201_temperature
+      element: room_201_temperature
+      state_action:
+        action: call-service
+        service: floorplan.text_set
+        service_data:
+          text: >
+            > return ['unknown', 'unavailable'].includes(entity.state) ? entity.state : entity.state + ' °C';

@@ -2,6 +2,8 @@
 
 A greenfield hotel pilot with three rooms across two floors. It runs in Docker Compose with synthetic guests, simulated room devices and local Bifrost-style grants.
 
+Use the [first-property rehearsal](docs/first-property.md) for the browser walkthrough, authenticated checks, encrypted recovery drill and floor plan handoff.
+
 ## Two-floor shift rehearsal
 
 Start the isolated rehearsal with `bash scripts/shifts.sh up`. Open the [Guest dashboard](http://127.0.0.1:18780/hotel/guest) and follow the [self-test and founder walkthrough](docs/shift-rehearsal.md). Run `bash scripts/shifts.sh demo` for the full two-room API and outage replay when the browser rehearsal is idle. The rehearsal has its own Compose project, volumes, grants and loopback ports.

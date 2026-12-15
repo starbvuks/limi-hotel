@@ -42,6 +42,10 @@ start() {
   for volume in harness-data ha-data; do
     docker volume create --label "limi.owner=limi-hotel/$project" "${project}_$volume" >/dev/null || return
   done
+  if grep -q -- '--confirm-tls' "$SECURITY_RELEASE_DIR/ha_bootstrap.py"; then
+    "${compose[@]}" up -d --no-build --pull never home-assistant || return
+    python3 commissioning/local_credentials.py "$state" "${compose[@]}" exec -T home-assistant python3 /opt/ha_bootstrap.py --confirm-tls || return
+  fi
   "${compose[@]}" up -d --wait --wait-timeout 180 --no-build --pull never home-assistant || return
   python3 commissioning/local_credentials.py "$state" "${compose[@]}" exec -T home-assistant python3 /opt/ha_bootstrap.py || return
   "${compose[@]}" up -d --wait --wait-timeout 45 --no-build --pull never harness audit room-201 device-gateway || return
@@ -85,7 +89,8 @@ case "${1:-}" in
     fi
     exec "${compose[@]}" exec -T audit python -m security.audit verify
     ;;
+  recovery) exec python3 -m security.recovery "$state" "${compose[@]}" ;;
   ps) exec "${compose[@]}" ps ;;
   down) exec "${compose[@]}" stop ;;
-  *) printf 'Usage: bash scripts/security.sh candidate TAG | approve TAG build|security | up TAG | rollback TAG | test | audit [CHECKPOINT] | ps | down\n' >&2; exit 2 ;;
+  *) printf 'Usage: bash scripts/security.sh candidate TAG | approve TAG build|security | up TAG | rollback TAG | test | audit [CHECKPOINT] | recovery | ps | down\n' >&2; exit 2 ;;
 esac
