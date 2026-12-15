@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LIMI Hotel · 300-room property reference architecture</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --ink: var(--foreground, light-dark(#172439,#e8eef8));
+  --sub: var(--muted-foreground, light-dark(#46556a,#aab8cc));
+  --edge: light-dark(#718197,#64748b);
+  --surface: var(--card, light-dark(#f5f8fb,#162130));
+  --route: var(--info, light-dark(#2156a1,#87b9ff));
+  --local: var(--success, light-dark(#176b4b,#7ad5b1));
+  --trust: var(--warning, light-dark(#895512,#ffcd8c));
+  --ui: var(--font-sans, system-ui,sans-serif);
+}
+html { color: var(--ink); font-family: var(--ui); }
+body { margin: 0; }
+main { max-width: 860px; margin: 0 auto; }
+h2 { margin: 13px 0 5px; font-size: 19px; line-height: 1.2; }
+h3 { margin: 0 0 4px; font-size: 14px; }
+p { margin: 0; line-height: 1.4; }
+.lede { color: var(--sub); font-size: 13.5px; }
+.legend { display: flex; gap: 5px 18px; flex-wrap: wrap; margin: 8px 0 10px; font-size: 12px; }
+.legend span::before { content: ""; display: inline-block; width: 14px; margin-right: 6px; vertical-align: .25em; border-top: 2px solid var(--route); }
+.legend .trust-key::before { border-color: var(--trust); }
+.legend .local-key::before { border-color: var(--local); }
+.legend .dash-key::before { border-top: 2px dashed var(--edge); }
+.scroll { overflow-x: auto; }
+svg { display: block; width: 100%; min-width: 650px; height: auto; }
+svg text { fill: var(--ink); font: 12.6px var(--ui); }
+svg .label { font-size: 14.8px; font-weight: 700; }
+svg .sm { font-size: 11.7px; }
+svg .tiny { font-size: 10.9px; }
+svg .cap { font-weight: 700; letter-spacing: .55px; }
+svg .sub { fill: var(--sub); }
+svg .blue { fill: var(--route); }
+svg .gold { fill: var(--trust); }
+svg .green { fill: var(--local); }
+.node, .outside, .security, .site, .boundary, .flow, .edge, .auth, .edge-bus, .async { vector-effect: non-scaling-stroke; }
+.node, .outside, .security, .site { fill: var(--surface); stroke-width: 1.15; }
+.node { stroke: var(--route); }
+.outside { stroke: var(--edge); stroke-dasharray: 4 3; }
+.security { stroke: var(--trust); }
+.site { stroke: var(--local); }
+.boundary { stroke: var(--edge); stroke-width: 1; fill: none; }
+.flow, .edge, .auth, .edge-bus, .async { fill: none; stroke-width: 1.45; }
+.flow { stroke: var(--route); marker-end: url(#blue-arrow); }
+.auth { stroke: var(--trust); marker-end: url(#gold-arrow); }
+.edge { stroke: var(--local); marker-end: url(#green-arrow); }
+.edge-bus { stroke: var(--local); }
+.async { stroke: var(--edge); stroke-dasharray: 4 3; marker-end: url(#gray-arrow); }
+.rules { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 0; }
+.rule { background: var(--surface); border: 1px solid var(--edge); border-radius: var(--radius, 8px); padding: 10px 12px; }
+.rule > p { font-size: 12.75px; }
+.foot { margin: 8px 0 2px; }
+@media (max-width: 540px) {
+  .rules { grid-template-columns: 1fr; }
+}
+</style>
+<main>
+<h2>300-room hotel · Production reference architecture</h2>
+<p class="lede">Illustrative site with 10 floors and 5 device zones. Each room has an independent identity and device manifest. The property has one logical work and state boundary. The pilot has yet to implement the full production topology.</p>
+<div class="legend" aria-label="Legend">
+  <span>Application data path</span><span class="trust-key">Credential or authorization</span><span class="local-key">On-property device path</span><span class="dash-key">Integration or projection</span>
+</div>
+<div class="scroll" tabindex="0" aria-label="Production architecture map. Horizontally scrollable on narrow screens.">
+<svg viewBox="0 0 710 1098" role="img" aria-labelledby="title desc" xmlns="http://www.w3.org/2000/svg">
+<title id="title">LIMI Hotel production reference, from app and property core to room devices</title>
+<desc id="desc">Guest and staff apps call an authenticated property ingress. Bifrost issues scoped grants. The harness assembles context and routes typed requests into separate service workflow, device-command and status paths. The property database and event relay provide durable work and live status. GitHub receives an approved projection. Device workers in five local zones lease room-scoped commands and use Home Assistant for device read-back. Versioned Git releases are promoted through a scoped runner.</desc>
+<defs>
+  <marker id="blue-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path fill="var(--route)" d="M0 0L7 3.5L0 7Z"/></marker>
+  <marker id="gold-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path fill="var(--trust)" d="M0 0L7 3.5L0 7Z"/></marker>
+  <marker id="green-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path fill="var(--local)" d="M0 0L7 3.5L0 7Z"/></marker>
+  <marker id="gray-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path fill="var(--edge)" d="M0 0L7 3.5L0 7Z"/></marker>
+</defs>
+
+<!-- App, staff and site inputs. -->
+<rect class="node" x="13" y="5" width="211" height="61" rx="6"/>
+<rect class="node" x="249" y="5" width="211" height="61" rx="6"/>
+<rect class="outside" x="485" y="5" width="212" height="61" rx="6"/>
+<text class="label" x="25" y="25">Guest app · stay session</text>
+<text class="sm" x="25" y="43">Chat or app-local assistant voice</text>
+<text class="sm sub" x="25" y="58">Status and room controls</text>
+<text class="label" x="261" y="25">Staff app · staff session</text>
+<text class="sm" x="261" y="43">Queue cards, claims and handoff</text>
+<text class="sm sub" x="261" y="58">Reviewer and supervisor scopes</text>
+<text class="label" x="497" y="25">Site integration inputs</text>
+<text class="sm" x="497" y="43">PMS or desk-issued check-in</text>
+<text class="sm sub" x="497" y="58">Staff identity and roster source</text>
+<path class="flow" d="M118 66V123"/>
+<path class="flow" d="M344 66V123"/>
+<path class="async" d="M590 66V123"/>
+<text class="tiny sub" x="129" y="87">Typed intent over HTTPS</text>
+<text class="tiny sub" x="355" y="87">Staff actions over HTTPS</text>
+
+<!-- One logical property. Topology is independent of replica count. -->
+<rect class="boundary" x="2" y="97" width="706" height="622" rx="8"/>
+<text class="tiny cap sub" x="694" y="114" text-anchor="end">PROPERTY TRUST AND STATE BOUNDARY</text>
+<rect class="node" x="13" y="123" width="447" height="59" rx="6"/>
+<text class="label" x="25" y="145">Property ingress · authenticated API + live subscriptions</text>
+<text class="sm" x="25" y="164">Resolve property and caller scope · route requests · authorize status streams</text>
+<rect class="outside" x="485" y="123" width="212" height="59" rx="6"/>
+<text class="label" x="497" y="145">Integration adapters</text>
+<text class="sm" x="497" y="164">Normalize stays, checkouts and shifts</text>
+<path class="flow" d="M118 182V216"/>
+<path class="async" d="M590 182V196H433V216"/>
+<text class="tiny blue" x="129" y="203">Authenticated request</text>
+<text class="tiny sub" x="489" y="210">Deduped lifecycle events</text>
+
+<rect class="node" x="13" y="216" width="447" height="121" rx="6"/>
+<text class="label" x="25" y="238">Harness · context, policy and typed tool dispatch</text>
+<text x="25" y="260">Assemble actor, stay, room, workflow stage and allowed tools.</text>
+<text x="25" y="279">Resolve known routes in code. A trained model may propose a tool call.</text>
+<text x="25" y="298">Validate the schema, capability, scope, freshness and stage in code.</text>
+<text class="sm sub" x="25" y="320">Record first tool, argument validity, scope decision and staff correction.</text>
+<rect class="security" x="485" y="216" width="212" height="61" rx="6"/>
+<text class="label" x="497" y="237">Bifrost · identity and keys</text>
+<text class="sm" x="497" y="255">Issue, scope and revoke capabilities</text>
+<text class="tiny sub" x="497" y="270">Secrets and keys in protected stores</text>
+<path class="auth" d="M485 249H460"/>
+<rect class="node" x="485" y="287" width="212" height="50" rx="6"/>
+<text class="label" x="497" y="307">Wiki · approved facts</text>
+<text class="sm" x="497" y="325">Scoped cache, freshness and source</text>
+<path class="flow" d="M485 311H460"/>
+
+<path class="flow" d="M110 337V369"/>
+<path class="flow" d="M345 337V369"/>
+<path class="flow" d="M446 337V350H589V369"/>
+<rect class="node" x="13" y="369" width="214" height="98" rx="6"/>
+<text class="label" x="25" y="390">A · Service workflow</text>
+<text class="sm" x="25" y="409">Intake records case</text>
+<text class="sm" x="25" y="425">Reviewer opens and routes work</text>
+<text class="sm" x="25" y="441">Watcher tracks SLA and escalates</text>
+<text class="sm" x="25" y="457">Staff claims, hands off or completes</text>
+<rect class="node" x="246" y="369" width="214" height="98" rx="6"/>
+<text class="label" x="258" y="390">B · Room command service</text>
+<text class="sm" x="258" y="409">Persist command and lease</text>
+<text class="sm" x="258" y="425">Send only to the bound device zone</text>
+<text class="sm" x="258" y="441">Accept scoped worker read-back</text>
+<text class="sm" x="258" y="457">Record verified or unconfirmed result</text>
+<rect class="node" x="483" y="369" width="214" height="98" rx="6"/>
+<text class="label" x="495" y="390">C · Status and context reads</text>
+<text class="sm" x="495" y="409">Cases and queues from live state</text>
+<text class="sm" x="495" y="425">Device state with observation time</text>
+<text class="sm" x="495" y="441">Wiki retrieval for approved facts</text>
+<text class="sm" x="495" y="457">Return scoped snapshot and cursor</text>
+<path class="flow" d="M116 467V509"/>
+<path class="flow" d="M350 467V509"/>
+<path class="flow" d="M589 467V509"/>
+<text class="tiny blue" x="128" y="491">Atomic work + event</text>
+<text class="tiny blue" x="362" y="491">Command + receipt</text>
+<text class="tiny blue" x="601" y="491">Scoped read</text>
+
+<rect class="node" x="13" y="509" width="684" height="71" rx="6"/>
+<text class="label" x="25" y="532">Transactional property store · authoritative operational state</text>
+<text x="25" y="551">Active stays, work ownership, deadlines, commands and receipts · durable outbox and event journal</text>
+<text class="sm sub" x="25" y="569">Use recoverable storage. Size replicas, backups and failover to the site’s availability and recovery objectives.</text>
+<path class="flow" d="M120 580V621"/>
+<text class="tiny blue" x="132" y="604">Committed events</text>
+<rect class="node" x="13" y="621" width="332" height="61" rx="6"/>
+<text class="label" x="25" y="644">Event relay · resume by cursor</text>
+<text class="sm" x="25" y="663">Scoped live updates, replay and snapshot recovery</text>
+<rect class="node" x="376" y="621" width="321" height="61" rx="6"/>
+<text class="label" x="388" y="644">Projection worker · approved fields</text>
+<text class="sm" x="388" y="663">Stable record IDs, checkpoint and retry</text>
+<path class="flow" d="M345 652H376"/>
+<path class="flow" d="M120 682V704"/>
+<text class="tiny blue" x="132" y="702">To app subscriptions through property ingress</text>
+<path class="async" d="M533 682V736"/>
+<rect class="outside" x="376" y="736" width="321" height="49" rx="6"/>
+<text class="label" x="388" y="756">Private GitHub Projects</text>
+<text class="sm" x="388" y="774">Room-filtered operational mirror</text>
+
+<!-- Versioned release delivery and on-property placement. -->
+<rect class="outside" x="13" y="736" width="332" height="74" rx="6"/>
+<text class="label" x="25" y="756">Git · shared releases + room config repos</text>
+<text class="sm" x="25" y="775">Pin policy, bindings, adapters and tool schemas.</text>
+<text class="sm" x="25" y="793">CI validates → scoped runner promotes or rolls back.</text>
+<path class="async" d="M176 736V719"/>
+<path class="async" d="M176 810V826"/>
+
+<rect class="boundary" x="2" y="826" width="706" height="266" rx="8"/>
+<text class="tiny cap green" x="694" y="845" text-anchor="end">ON-PROPERTY DEVICE NETWORK · SEPARATE ZONES</text>
+<rect class="site" x="13" y="856" width="684" height="55" rx="6"/>
+<text class="label" x="25" y="877">B · Private command link to the room command service</text>
+<text class="sm" x="25" y="896">Lease, check room grant and current lease at the gateway, then report verified state or failure.</text>
+
+<path class="edge-bus" d="M355 911V924H79 M355 924H631"/>
+<path class="edge" d="M79 924V938"/>
+<path class="edge" d="M217 924V938"/>
+<path class="edge" d="M355 924V938"/>
+<path class="edge" d="M493 924V938"/>
+<path class="edge" d="M631 924V938"/>
+<g>
+  <rect class="site" x="13" y="938" width="132" height="112" rx="6"/>
+  <rect class="site" x="151" y="938" width="132" height="112" rx="6"/>
+  <rect class="site" x="289" y="938" width="132" height="112" rx="6"/>
+  <rect class="site" x="427" y="938" width="132" height="112" rx="6"/>
+  <rect class="site" x="565" y="938" width="132" height="112" rx="6"/>
+</g>
+<g text-anchor="middle">
+  <text class="label" y="960"><tspan x="79">Zone A</tspan><tspan x="217">Zone B</tspan><tspan x="355">Zone C</tspan><tspan x="493">Zone D</tspan><tspan x="631">Zone E</tspan></text>
+  <text class="sm" y="978"><tspan x="79">Floors 1–2</tspan><tspan x="217">Floors 3–4</tspan><tspan x="355">Floors 5–6</tspan><tspan x="493">Floors 7–8</tspan><tspan x="631">Floors 9–10</tspan></text>
+  <text class="tiny green" y="998"><tspan x="79">Scoped worker pool</tspan><tspan x="217">Scoped worker pool</tspan><tspan x="355">Scoped worker pool</tspan><tspan x="493">Scoped worker pool</tspan><tspan x="631">Scoped worker pool</tspan></text>
+  <text class="tiny green" y="1014"><tspan x="79">↓ HA gateway</tspan><tspan x="217">↓ HA gateway</tspan><tspan x="355">↓ HA gateway</tspan><tspan x="493">↓ HA gateway</tspan><tspan x="631">↓ HA gateway</tspan></text>
+  <text class="tiny" y="1031"><tspan x="79">↓ 60 room bindings</tspan><tspan x="217">↓ 60 room bindings</tspan><tspan x="355">↓ 60 room bindings</tspan><tspan x="493">↓ 60 room bindings</tspan><tspan x="631">↓ 60 room bindings</tspan></text>
+</g>
+<text class="sm" x="13" y="1073">Home Assistant owns local automation, device state and read-back. Physical controls remain local.</text>
+</svg>
+</div>
+
+<h2>Rules that carry to every property</h2>
+<div class="rules">
+<section class="rule">
+<h3>Stable boundaries</h3>
+<p>Room is the device and permission scope. Stay is the guest scope. Role, current shift and coverage define staff authority. A property owns its operational records, event history and knowledge.</p>
+</section>
+<section class="rule">
+<h3>One workflow per kind of work</h3>
+<p>Service requests follow intake, review, assignment and completion. Device actions follow authorize, lease, execute and verify. Every channel uses the same contracts and state transitions.</p>
+</section>
+<section class="rule">
+<h3>Failures stay visible</h3>
+<p>Zone loss pauses that zone’s remote controls. Check current ownership and read back state before retrying uncertain commands. Stale sensors stay stale. Occupancy gives no permission to enter.</p>
+</section>
+<section class="rule">
+<h3>Each property supplies the settings</h3>
+<p>Configure device zones, integrations, staffing, SLA targets and recovery objectives. Size host and worker counts for peak traffic and acceptable outage scope. The five-zone layout is an example.</p>
+</section>
+</div>
+<p class="lede foot">Intake, review, room execution, staff watchers and wiki retrieval can share infrastructure while retaining separate permissions. Assistant voice runs on the app. WebRTC carries live media.</p>
+</main>
+</html>
