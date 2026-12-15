@@ -27,4 +27,6 @@ The optional Home Assistant image passed its native configuration check with the
 
 ## Floor plan
 
-Installed the checksum-verified ha-floorplan bundle into the commissioning Home Assistant instance. Reran the installer against the same volume and confirmed that the registered dashboard, plugin resource and SVG still matched the tracked configuration. The authenticated Home Assistant API reported the Room 201 fixture lamp on and the temperature at 21.2 °C. The loopback proxy served the SVG and JavaScript and upgraded the WebSocket connection. Browser preview reached the Home Assistant sign-in page with the floor plan as its return destination. The signed-in card render remains to be checked in the browser. See the [operator walkthrough](floorplan.md).
+Installed the checksum-verified ha-floorplan bundle into the commissioning Home Assistant instance. Reran the installer against the same volume and confirmed that the registered dashboard, plugin resource and SVG matched the tracked configuration. The loopback proxy served the SVG and JavaScript and upgraded the WebSocket connection.
+
+Signed in as the lab operator and verified the rendered SVG in the browser. Room 201 showed the lamp on and 21.2 °C. Changed the simulated lamp to off and temperature to 22.3 °C, then confirmed that both markers updated without a page reload. Restored the original fixture values and confirmed both markers updated again. See the [operator walkthrough](floorplan.md).
