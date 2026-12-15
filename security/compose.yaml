@@ -1,0 +1,109 @@
+services:
+  harness:
+    image: ${SECURITY_IMAGE:-limi-hotel-security:build}
+    build:
+      context: .
+      target: security
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: [/tmp]
+    networks: [ingress, rooms, audit]
+    environment:
+      HOTEL_SECURE: "1"
+      HOTEL_CERT_REVISION: ${HOTEL_CERT_REVISION:-unprepared}
+      HOTEL_AUDIT_URL: https://audit:8781/entries
+      HOTEL_ORIGIN: https://localhost:${PILOT_PORT}
+    volumes: !override
+      - harness-data:/data
+      - ${PILOT_STATE_DIR}/pki/harness:/run/hotel-tls:ro
+      - ${PILOT_STATE_DIR}/audit-pseudonym.key:/run/audit-pseudonym-key:ro
+    healthcheck:
+      test: [CMD, python, -c, "from security.transport import client_opener; client_opener(certificate=False).open('https://harness:8777/health', timeout=2).close()"]
+  room-201:
+    image: ${SECURITY_IMAGE:-limi-hotel-security:build}
+    build: !reset null
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    networks: [rooms]
+    volumes: !override
+      - ${PILOT_STATE_DIR}/pki/room-201:/run/hotel-tls:ro
+    environment:
+      HOTEL_SECURE: "1"
+      HOTEL_CERT_REVISION: ${HOTEL_CERT_REVISION:-unprepared}
+      ROOM_GATEWAY_URL: https://device-gateway:8780
+      PILOT_API: https://harness:8777
+  room-202:
+    profiles: [non-secure]
+  room-301:
+    profiles: [non-secure]
+  device-gateway:
+    image: ${SECURITY_IMAGE:-limi-hotel-security:build}
+    build: !reset null
+    networks: !override [rooms, devices]
+    labels:
+      limi.owner: limi-hotel/limi-hotel-security
+    volumes:
+      - ${PILOT_STATE_DIR}/pki/device-gateway:/run/hotel-tls:ro
+    environment:
+      HOTEL_SECURE: "1"
+      HOTEL_CERT_REVISION: ${HOTEL_CERT_REVISION:-unprepared}
+      HA_URL: https://home-assistant:8123
+      PILOT_API: https://harness:8777
+  audit:
+    image: ${SECURITY_IMAGE:-limi-hotel-security:build}
+    command: [python, -m, security.audit]
+    environment:
+      HOTEL_CERT_REVISION: ${HOTEL_CERT_REVISION:-unprepared}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: [/tmp]
+    networks: [audit]
+    volumes:
+      - ${PILOT_STATE_DIR}/pki/audit:/run/hotel-tls:ro
+      - ${PILOT_STATE_DIR}/audit.key:/run/audit-key:ro
+      - audit-data:/audit
+    labels:
+      limi.owner: limi-hotel/limi-hotel-security
+    restart: unless-stopped
+  home-assistant:
+    environment:
+      HOTEL_SECURE: "1"
+      HOTEL_CERT_REVISION: ${HOTEL_CERT_REVISION:-unprepared}
+    volumes: !override
+      - ha-data:/config
+      - ${SECURITY_RELEASE_DIR:-${PILOT_STATE_DIR}}/configuration.yaml:/config/configuration.yaml:ro
+      - ${SECURITY_RELEASE_DIR:-./commissioning}/ha_bootstrap.py:/opt/ha_bootstrap.py:ro
+      - ${SECURITY_RELEASE_DIR:-./commissioning}/ha_fixture.py:/opt/ha_fixture.py:ro
+      - ${PILOT_STATE_DIR}/pki/home-assistant:/run/hotel-tls:ro
+    healthcheck:
+      test: [CMD, python3, -c, "import ssl,urllib.request; urllib.request.urlopen('https://127.0.0.1:8123/', context=ssl.create_default_context(cafile='/run/hotel-tls/ca.pem'), timeout=3).close()"]
+networks:
+  ingress:
+    ipam:
+      config:
+        - subnet: 10.247.204.48/28
+    labels:
+      limi.owner: limi-hotel/limi-hotel-security
+  rooms:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.247.204.64/28
+    labels:
+      limi.owner: limi-hotel/limi-hotel-security
+  devices:
+    labels:
+      limi.owner: limi-hotel/limi-hotel-security
+  audit:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.247.204.32/28
+    labels:
+      limi.owner: limi-hotel/limi-hotel-security
+volumes:
+  audit-data:
+    labels:
+      limi.owner: limi-hotel/limi-hotel-security

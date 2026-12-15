@@ -1,5 +1,6 @@
 """Generate explicit simulated entities with no discovery or hardware configuration."""
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -50,7 +51,9 @@ def configuration(rooms):
                 published["binary_sensor"].append(sensor)
     return {
         "homeassistant": {"name": "LIMI Commissioning · Simulated devices", "time_zone": "America/Chicago", "unit_system": "metric"},
-        "frontend": {}, "config": {}, "http": {}, "api": {},
+        "frontend": {}, "config": {}, "api": {},
+        "http": {"ssl_certificate": "/run/hotel-tls/server.pem", "ssl_key": "/run/hotel-tls/server.key"}
+        if os.getenv("HOTEL_SECURE") == "1" else {},
         "input_boolean": booleans, "input_number": numbers, "template": [published],
     }
 

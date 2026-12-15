@@ -8,7 +8,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 scripts/render-rooms.py --check
-      - run: python3 -m compileall -q pilot.py worker.py scripts
+      - run: python3 -m compileall -q pilot.py worker.py scripts commissioning security
+      - run: bash -n scripts/security.sh && bash -n security/pki.sh
+      - run: >-
+          docker compose --env-file security/local.env -p limi-hotel-security
+          -f compose.yaml -f commissioning/compose.yaml -f security/compose.yaml
+          --profile ha config --quiet
       - run: bash scripts/start-pilot.sh
       - run: python3 scripts/demo.py
       - run: bash scripts/shifts.sh up

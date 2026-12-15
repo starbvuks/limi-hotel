@@ -1,15 +1,19 @@
 """Enroll only the isolated commissioning HA instance through its local APIs."""
 import asyncio
 import json
+import os
+import ssl
 import sys
 
-BASE = "http://127.0.0.1:8123"
+SECURE = os.getenv("HOTEL_SECURE") == "1"
+BASE = ("https" if SECURE else "http") + "://127.0.0.1:8123"
 CLIENT = BASE + "/"
 
 async def main(credentials):
-    from aiohttp import ClientSession, ClientTimeout
+    from aiohttp import ClientSession, ClientTimeout, TCPConnector
 
-    async with ClientSession(timeout=ClientTimeout(total=20)) as session:
+    tls = ssl.create_default_context(cafile="/run/hotel-tls/ca.pem") if SECURE else True
+    async with ClientSession(connector=TCPConnector(ssl=tls), timeout=ClientTimeout(total=20)) as session:
         async def post(path, *, form=None, payload=None):
             async with session.post(BASE + path, data=form, json=payload) as response:
                 response.raise_for_status()

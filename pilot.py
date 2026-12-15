@@ -13,8 +13,14 @@ from time import monotonic, sleep, time
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
+from security.transport import SECURE, TLSServer, principal, protect
+
+if SECURE:
+    from security import audit, bifrost, identity as staff_identity
+
 ROOT = Path(__file__).resolve().parent
 PROPERTY = json.loads((ROOT / "config/property.json").read_text())
+STAFF = {"operator": "operator", "reviewer": "reviewer", **dict.fromkeys(PROPERTY["staff"], "staff")}
 TOOLS = json.loads((ROOT / "config/tools.json").read_text())
 DEVICE_SENSORS = json.loads((ROOT / "config/commissioning-devices.json").read_text())["sensors"]
 COMMISSIONING = os.getenv("PILOT_COMMISSIONING") == "1"
@@ -97,14 +103,22 @@ def trace(db, name, outcome, stay=None, room=None, operation=None):
          stay, room)
 
 
-def authenticate(db, header):
+def authenticate(db, header, peer=None):
+    if SECURE and peer in ("device-gateway", "room-201"):
+        return peer, "gateway" if peer == "device-gateway" else "room", "201", None
     token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else ""
-    need(bool(token), 401, "grant_required")
-    for actor, info in json.loads(IDENTITY.read_text()).items():
-        if hmac.compare_digest(info["hash"], digest(token)):
-            return actor, info["role"], info.get("room"), None
-    row = db.execute("SELECT id,room FROM stays WHERE session=? AND active=1 AND expires>?",
-                     (digest(token), time())).fetchone()
+    need(0 < len(token) <= 128, 401, "grant_required")
+    if SECURE:
+        actor = staff_identity.resolve(db, token)
+        if actor in STAFF:
+            return actor, STAFF[actor], None, None
+        row = bifrost.resolve(db, digest(token))
+    else:
+        for actor, info in json.loads(IDENTITY.read_text()).items():
+            if hmac.compare_digest(info["hash"], digest(token)):
+                return actor, info["role"], info.get("room"), None
+        row = db.execute("SELECT id,room FROM stays WHERE session=? AND active=1 AND expires>?",
+                         (digest(token), time())).fetchone()
     need(row is not None, 401, "grant_invalid_or_expired")
     return row["id"], "guest", row["room"], row["id"]
 
@@ -314,7 +328,7 @@ def room_observations(db, room, names):
         sensors[name] = sensor
     return sensors
 
-def dispatch(db, method, path, query, body, header):
+def dispatch(db, method, path, query, body, header, peer=None, audit_actor=None):
     if method == "GET" and path == "/health":
         return {"ok": db.execute("SELECT 1").fetchone()[0] == 1}
     if method == "POST" and path == "/v1/join":
@@ -323,11 +337,21 @@ def dispatch(db, method, path, query, body, header):
         row = db.execute("""SELECT id,room,expires FROM stays WHERE invite=? AND active=1
                             AND invite_until>? AND expires>?""", (digest(code), time(), time())).fetchone()
         need(row is not None, 401, "invite_invalid_or_used")
-        token = secrets.token_urlsafe(32)
-        db.execute("UPDATE stays SET invite=NULL,session=? WHERE id=?", (digest(token), row["id"]))
+        if SECURE:
+            token, expires = bifrost.issue(db, row["id"], row["expires"], digest)
+        else:
+            token, expires = secrets.token_urlsafe(32), row["expires"]
+            db.execute("UPDATE stays SET invite=NULL,session=? WHERE id=?", (digest(token), row["id"]))
         mark(db, "stay.joined", {}, row["id"], row["room"])
-        return {"token": token, "stay": row["id"], "room": row["room"], "expires": row["expires"]}
-    actor, role, room, stay = authenticate(db, header)
+        return {"token": token, "stay": row["id"], "room": row["room"], "expires": expires}
+    actor, role, room, stay = authenticate(db, header, peer)
+    if audit_actor is not None:
+        audit_actor.update(role=role, actor=actor if role in STAFF.values() else None)
+    if SECURE and method == "POST" and path == "/v1/security/renew":
+        scope(role, "guest")
+        expires = one(db, "SELECT expires FROM stays WHERE id=?", stay)["expires"]
+        token, deadline = bifrost.issue(db, stay, expires, digest)
+        return {"token": token, "expires": deadline}
 
     if method == "GET" and path == "/v1/status":
         scope(role, "guest", "reviewer", "operator")
@@ -346,7 +370,7 @@ def dispatch(db, method, path, query, body, header):
         need(selected == "201", 404, "room_not_commissioned")
         return {"room": selected, "fixtures": True, "sensors": room_observations(db, selected, SENSOR_NAMES)}
     if COMMISSIONING and method == "GET" and path == "/v1/worker/scope":
-        scope(role, "room")
+        scope(role, "gateway" if SECURE else "room")
         need(room == "201", 403, "room_not_commissioned")
         return {"room": room}
     if method == "GET" and path == "/v1/wiki":
@@ -374,7 +398,7 @@ def dispatch(db, method, path, query, body, header):
         need(not db.execute("SELECT 1 FROM stays WHERE room=? AND active=1", (room,)).fetchone(),
              409, "room_has_active_stay")
         stay, code = new_id(), secrets.token_urlsafe(32)
-        db.execute("INSERT INTO stays VALUES(?,?,?,?,?,?,1)",
+        db.execute("INSERT INTO stays(id,room,invite,invite_until,session,expires,active) VALUES(?,?,?,?,?,?,1)",
                    (stay, room, digest(code), time() + 600, None, time() + 8 * 3600))
         mark(db, "stay.invited", {}, stay, room)
         return {"stay": stay, "qr_payload": f"limi-hotel://join?code={code}"}
@@ -444,7 +468,7 @@ def dispatch(db, method, path, query, body, header):
         db.execute("UPDATE actions SET status='leased',lease=?,until=? WHERE id=?", (lease, time() + 20, candidate["id"]))
         return {"job": {**dict(candidate), "lease": lease}}
     if path == "/v1/worker/complete":
-        scope(role, "room")
+        scope(role, "gateway" if SECURE else "room")
         row = one(db, "SELECT * FROM actions WHERE id=? AND room=?", body.get("id"), room)
         need(row["status"] == "leased" and row["lease"] == body.get("lease") and row["until"] > time(),
              409, "lease_lost")
@@ -458,7 +482,7 @@ def dispatch(db, method, path, query, body, header):
               row["stay"], room, row["id"])
         return {"status": state}
     if COMMISSIONING and path == "/v1/worker/verify":
-        scope(role, "room")
+        scope(role, "gateway" if SECURE else "room")
         need(room == "201", 403, "room_not_commissioned")
         row = one(db, """SELECT a.room,a.value,a.capability FROM actions a JOIN stays s ON s.id=a.stay
             WHERE a.id=? AND a.room=? AND a.lease=? AND a.status='leased' AND a.until>?
@@ -467,7 +491,7 @@ def dispatch(db, method, path, query, body, header):
         need(row["capability"] == "light.set", 403, "capability_scope_denied")
         return {"room": row["room"], "value": bool(row["value"])}
     if path == "/v1/worker/observe":
-        scope(role, "room")
+        scope(role, "gateway" if SECURE else "room")
         sensors = {}
         for name in SENSOR_NAMES:
             spec = DEVICE_SENSORS[name]
@@ -500,6 +524,10 @@ def dispatch(db, method, path, query, body, header):
 
 
 class Handler(BaseHTTPRequestHandler):
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(12)
+
     def do_GET(self):
         self.handle_request()
 
@@ -510,6 +538,8 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path)
         db = connect()
         code = 200
+        peer = principal(self.connection) if SECURE else None
+        audit_actor = {}
         try:
             size = int(self.headers.get("Content-Length", "0"))
             need(0 <= size <= 8192, 413, "payload_too_large")
@@ -518,13 +548,28 @@ class Handler(BaseHTTPRequestHandler):
             with db:
                 if self.command == "POST":
                     db.execute("BEGIN IMMEDIATE")
-                result = dispatch(db, self.command, path.path, parse_qs(path.query), body,
-                                  self.headers.get("Authorization", ""))
+                if SECURE and self.command == "POST" and path.path.startswith("/v1/security/") and path.path != "/v1/security/renew":
+                    if peer == "registrar":
+                        audit_actor.update(role="registrar")
+                    try:
+                        result = staff_identity.handle(db, path.path, body, peer, STAFF)
+                        actor = body["actor"]
+                        audit_actor.update(role=audit_actor.get("role", STAFF[actor]), actor=actor)
+                    except staff_identity.IdentityError as exc:
+                        code, result = exc.status, {"error": exc.reason}
+                else:
+                    result = dispatch(db, self.command, path.path, parse_qs(path.query), body,
+                                      self.headers.get("Authorization", ""), peer, audit_actor)
+                if SECURE:
+                    audit.record(db, self.command, path.path, code, **audit_actor)
         except Problem as exc:
             code, result = exc.status, {"error": exc.reason}
             if code in (401, 403):
                 with db:
-                    trace(db, "permission", "access_denied")
+                    if SECURE:
+                        audit.record(db, self.command, path.path, code, **audit_actor)
+                    else:
+                        trace(db, "permission", "access_denied")
         except (ValueError, TypeError, sqlite3.InterfaceError, sqlite3.ProgrammingError):
             code, result = 400, {"error": "malformed_input"}
         except Exception:
@@ -548,8 +593,18 @@ def main():
     DB.parent.mkdir(parents=True, exist_ok=True)
     with connect() as db:
         db.executescript(SCHEMA)
+        if SECURE:
+            if "session_expires" not in {row["name"] for row in db.execute("PRAGMA table_info(stays)")}:
+                db.execute("ALTER TABLE stays ADD COLUMN session_expires REAL")
+            db.executescript(staff_identity.SCHEMA)
+            db.execute(audit.OUTBOX)
     Thread(target=run_deadlines, daemon=True).start()
-    ThreadingHTTPServer((os.getenv("PILOT_BIND", "127.0.0.1"), 8777), Handler).serve_forever()
+    server_class = TLSServer if SECURE else ThreadingHTTPServer
+    server = server_class((os.getenv("PILOT_BIND", "127.0.0.1"), 8777), Handler)
+    if SECURE:
+        Thread(target=audit.deliver, args=(connect,), daemon=True).start()
+        protect(server, certificate_required=False)
+    server.serve_forever()
 
 
 if __name__ == "__main__":

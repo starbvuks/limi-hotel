@@ -1,5 +1,6 @@
 """Room receiver and device adapter. A worker only holds its own room grant."""
 from datetime import datetime
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
@@ -9,12 +10,16 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from pilot import PROPERTY
+from security.transport import SECURE, client_opener
+
+secure_opener = lru_cache(maxsize=2)(client_opener)
 
 
-def request(url, token, body=None, *, timeout=3):
+def request(url, token, body=None, *, timeout=3, certificate=True):
     data = json.dumps(body).encode() if body is not None else None
     req = Request(url, data, {"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
-    with urlopen(req, timeout=timeout) as response:
+    open_url = secure_opener(certificate=certificate).open if SECURE else urlopen
+    with open_url(req, timeout=timeout) as response:
         return json.load(response)
 
 
@@ -38,7 +43,7 @@ class Devices:
     def set_light(self, value, job, room_token):
         if self.backend == "gateway":
             command = {"id": job["id"], "lease": job["lease"]}
-            return request(self.gateway_url + "/light", room_token, command)["observed"]
+            return request(self.gateway_url + "/light", room_token, command, timeout=15 if SECURE else 3)["observed"]
         entity = self.room["entities"]["light"]
         if self.backend == "simulator":
             temporary = self.state_path.with_suffix(".tmp")
@@ -90,16 +95,18 @@ class Devices:
 
 def main(room):
     devices = Devices(room)
-    token = Path("/run/pilot/room.token").read_text().strip()
+    token = "" if SECURE else Path("/run/pilot/room.token").read_text().strip()
     api = os.getenv("PILOT_API", "http://harness:8777") + "/v1/worker/"
     next_observation = 0
     while True:
         try:
-            if monotonic() >= next_observation:
+            if not SECURE and monotonic() >= next_observation:
                 request(api + "observe", token, devices.observe(token))
                 next_observation = monotonic() + 10
             job = request(api + "lease", token, {})["job"]
-            if job:
+            if job and SECURE:
+                devices.set_light(bool(job["value"]), job, token)
+            elif job:
                 try:
                     observed = devices.set_light(bool(job["value"]), job, token)
                 except (OSError, ValueError, KeyError):

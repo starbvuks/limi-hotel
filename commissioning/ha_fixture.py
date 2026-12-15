@@ -1,5 +1,7 @@
 """Use the operator fixture API inside the private Home Assistant container."""
 import json
+import os
+import ssl
 import re
 import sys
 from urllib.request import Request, urlopen
@@ -16,10 +18,13 @@ def main(data):
     )
     if not (read or write):
         raise ValueError("Unsupported fixture operation.")
-    req = Request("http://127.0.0.1:8123/api" + path,
+    secure = os.getenv("HOTEL_SECURE") == "1"
+    base = ("https" if secure else "http") + "://127.0.0.1:8123"
+    req = Request(base + "/api" + path,
                   None if read else json.dumps(payload).encode(),
                   {"Authorization": "Bearer " + data["token"], "Content-Type": "application/json"})
-    with urlopen(req, timeout=5) as response:
+    tls = ssl.create_default_context(cafile="/run/hotel-tls/ca.pem") if secure else None
+    with urlopen(req, timeout=5, context=tls) as response:
         print(response.read().decode())
 
 if __name__ == "__main__":
