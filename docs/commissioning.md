@@ -13,8 +13,8 @@ bash scripts/commission.sh sensors
 Run these commands from the pilot repository. The demo needs room 201 vacant and the fixture online. To drive it yourself:
 
 1. Open [Guest](http://127.0.0.1:18782/hotel/guest), check into **201**, request two towels and turn the lamp on or off. Look for the confirmed device result.
-2. Open [Review](http://127.0.0.1:18782/hotel/review) and select **Day**. Select the towel request to create the work order.
-3. Open [Housekeeping](http://127.0.0.1:18782/hotel/housekeeping), choose **Day · Floor 02**, claim the job and complete it. Return to Guest and check the request status, then check out.
+2. Open [Review](http://127.0.0.1:18782/hotel/review) and select **Day**. Click **Dispatch** on the towel request to create the work order.
+3. Open [Housekeeping](http://127.0.0.1:18782/hotel/housekeeping), choose **Day · Floor 02**, click **Claim**, then click **Complete** when the job moves to claimed work. Return to Guest and check the request status, then check out.
 
 Use the operator commands to see an updated reading and recover from unavailable devices.
 
