@@ -1,0 +1,41 @@
+# LIMI Hotel start here
+
+This is the local home for the pilot. The lab uses synthetic stays, staff accounts and devices. Open the views on the Mac running Docker.
+
+## Try it
+
+| View | What to try |
+| --- | --- |
+| [Guest](http://127.0.0.1:18782/hotel/guest) · [Review](http://127.0.0.1:18782/hotel/review) · [Housekeeping](http://127.0.0.1:18782/hotel/housekeeping) | Request towels, dispatch, claim, complete and verify the Room 201 lamp through the room gateway. [First-property walkthrough](first-property.md) |
+| [Two-floor Guest](http://127.0.0.1:18780/hotel/guest) · [Review](http://127.0.0.1:18780/hotel/review) · [Housekeeping](http://127.0.0.1:18780/hotel/housekeeping) | Try floor-scoped staff assignment, shift handoff and room worker recovery. [Shift rehearsal](shift-rehearsal.md) |
+| [Home Assistant floor plan](http://127.0.0.1:18783/limi-floorplan/floor-02) | Watch the read-only Room 201 lamp and temperature markers. Room 202 appears as reference geometry. [Sign-in and floor plan steps](floorplan.md) |
+
+## See the architecture
+
+- [System map](system-map.html) covers the guest, staff and room flows.
+- [Technical architecture of the pilot](technical-architecture.html) shows the running boundaries and simulated integrations.
+- [300-room property reference](property-reference-architecture.html) shows how the platform scales across floors and services. [Scale rules and placement](property-scale-design.md)
+- [Editable PlantUML sources](maps/README.md) cover deployment, components, towel requests and room control.
+- [Rendered engineering diagrams](../.pilot/architecture-maps/index.html) include the local sequence, deployment and component maps. [Two-floor rehearsal diagram](../.pilot/architecture-maps/two-floor-rehearsal-actual.html)
+- [Founder walkthrough](founder-review.md) records design decisions and readiness gates. [Architecture spec](architecture.md) · [Original brief](<../../limi-northstar--hotel-workspace-architecture/LIMI Hotel workspace architecture.md>)
+
+## Bring the stack back
+
+Run the commands from the [pilot repository](../README.md). Start only the profiles you need.
+
+| Profile | Start | Check |
+| --- | --- | --- |
+| First-property rehearsal | `bash scripts/commission.sh up` | `bash scripts/commission.sh ready` |
+| Floor plan | `bash scripts/floorplan.sh up` after commissioning | `bash scripts/floorplan.sh check` |
+| Two-floor rehearsal | `bash scripts/shifts.sh up` | `bash scripts/shifts.sh ps` |
+| Secure commissioning | See [signed release and recovery commands](security-commissioning.md) | See [authorized proof and restore procedures](security-commissioning.md) |
+
+`bash scripts/floorplan.sh stop` closes the browser listener and preserves dashboard setup in the commissioning Home Assistant volume. The [commissioning recovery guide](commissioning.md) and [security commissioning guide](security-commissioning.md) cover their distinct state volumes. Docker must be running for any browser link to respond.
+
+## Implementation and handoff
+
+- [GitHub and host bootstrap](bootstrap.md) includes repositories, board, runner and rollout. [Deployment definitions](../compose.yaml) · [Commissioning override](../commissioning/compose.yaml) · [Secure profile](../security/compose.yaml) · [Property topology](../config/property.json)
+- [Native app contract](native-contract.md) covers guest and staff UI, voice and media. [Harness tool contracts and instrumentation](tool-training.md)
+- [Verification record](verification.md) covers local checks and deferred integration. [First-property inputs](first-property.md#connect-the-first-real-floor) cover what the venue must supply.
+
+The docs, diagrams and setup are versioned in this local Git repository. The [project directory](/Users/s/Documents/code/PROJECTS.md) has the long-lived bookmark. Runtime state and lab credentials are local to this Mac in Docker volumes and ignored `.pilot` directories. A private Git remote needs a destination and authorization before publishing.

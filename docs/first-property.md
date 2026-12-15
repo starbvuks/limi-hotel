@@ -6,6 +6,7 @@ This Mac is the first commissioning property. The three Compose projects remain 
 | --- | --- | --- |
 | [Guest and staff dashboard](http://127.0.0.1:18782/hotel/guest) | Check in, request towels, dispatch, claim, complete and verify a lamp change | Room 201. Stock FlowFuse Dashboard and a real, isolated Home Assistant instance with fixture entities. Synthetic role selector. |
 | [Two-floor dashboard](http://127.0.0.1:18780/hotel/guest) | Floor assignment and shift handoff | Rooms 201, 202 and 301. Synthetic identities and room devices. |
+| [Floor plan](http://127.0.0.1:18783/limi-floorplan/floor-02) | Watch the Room 201 lamp and temperature during a walkthrough | Stock ha-floorplan in the isolated Home Assistant lab. [Sign in](floorplan.md) |
 | `limi-hotel-security` | Passkeys, revocation, scopes, verified room actions, audit and signed releases | Authenticated APIs with software passkeys and a Bifrost simulator, separate from both dashboards. |
 
 ### Click through the guest and staff flow
@@ -36,8 +37,6 @@ After a local stop, run `bash scripts/first-property.sh up local-r6` to start th
 | Deployment and recovery | Signed local release, protected audit collector and encrypted database restore drill | Dedicated Linux target and private release hosting, managed service certificates and independent signing identities. Configure immutable off-host audit retention, encrypted backups and recovery of both application state and Home Assistant. |
 | Staff operation and guest safety | Work acceptance, floor boundary and handoff through a simulated shift | Named duty owners, outage procedures, local manual controls, guest-data retention approval and independent security review before the first guest stay. |
 
-### Floor plan plugin handoff
+### Floor plan
 
-The lab includes an illustrative [floor SVG](../commissioning/floorplan/floor-02.svg) and [read-only ha-floorplan card](../commissioning/floorplan/card.yaml). The stock plugin renders Home Assistant state for the room lamp and temperature. The sample is prepared for import. The isolated Home Assistant instance is private and the plugin has yet to be installed there. [ha-floorplan usage](https://experiencelovelace.github.io/ha-floorplan/docs/usage/)
-
-For the founder walkthrough, get one approved floor drawing or room sketch and the corresponding areas/entity register. Replace the geometry while retaining verified room IDs and stable marker IDs. Import the approved SVG into a private operator dashboard and load the matching card after the plugin version and installation target are approved. Keep the card read-only and out of guest/staff role paths. Guest actions stay with the scoped room capability and gateway. No guest identity, occupancy feed or physical control is exposed by the sample.
+The lab operator dashboard uses the stock ha-floorplan plugin to show the Room 201 fixture lamp and temperature. [Sign-in, startup, and property drawing handoff](floorplan.md)

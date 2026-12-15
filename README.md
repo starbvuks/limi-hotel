@@ -2,7 +2,7 @@
 
 A greenfield hotel pilot with three rooms across two floors. It runs in Docker Compose with synthetic guests, simulated room devices and local Bifrost-style grants.
 
-Use the [first-property rehearsal](docs/first-property.md) for the browser walkthrough, authenticated checks, encrypted recovery drill and floor plan handoff.
+Open [LIMI Hotel start here](docs/index.md) for the live dashboard links, architecture diagrams, startup commands and handoff. The [first-property rehearsal](docs/first-property.md) covers the browser walkthrough, authenticated checks and encrypted recovery drill.
 
 ## Two-floor shift rehearsal
 

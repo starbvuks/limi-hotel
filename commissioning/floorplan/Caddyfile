@@ -1,0 +1,11 @@
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+:8080 {
+	reverse_proxy home-assistant:8123 {
+		header_up -X-Forwarded-For
+	}
+}
