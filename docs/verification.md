@@ -1,5 +1,9 @@
 # Local verification
 
+## Browser dashboard
+
+BrowserOS neo exercised Room 201 check-in, a two-towel request, reviewer dispatch, staff claim and completion, and the guest's **Completed** status. The guest also saw **On · verified** after the simulated lamp was switched on. The final image also passed Room 202 check-in and checkout. The three role routes responded on loopback, and the dashboard container reported healthy.
+
 Executed in the isolated `limi-hotel-pilot` Docker Compose project on 15 December 2026.
 
 - Rendered and checked both room manifests from the single room template.

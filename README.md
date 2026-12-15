@@ -16,6 +16,22 @@ The demo consumes a one-time stay invitation, submits and deduplicates a towel r
 
 The API binds only to loopback on the host. Set `PILOT_PORT` if 18777 is taken. The pilot bridge uses `10.247.201.0/28` by default. Override `PILOT_SUBNET` with a verified free CIDR before creating the bridge if it overlaps the target network. Use an isolated property host or VM for any actual deployment.
 
+## Browser dashboard
+
+The optional dashboard uses standard [FlowFuse Dashboard](https://dashboard.flowfuse.com/) widgets on [Node-RED](https://nodered.org/). Its saved flow calls the pilot API. The three views share one synthetic test stay, so use it as one tester on this Mac.
+
+```sh
+bash scripts/start-pilot.sh
+docker compose --profile ui up -d --build --wait dashboard
+```
+
+1. Open [Guest](http://127.0.0.1:18778/hotel/guest), check into either room and request towels.
+2. Open [Review](http://127.0.0.1:18778/hotel/review) and dispatch the request.
+3. Open [Housekeeping](http://127.0.0.1:18778/hotel/housekeeping), claim the job and complete it.
+4. Return to **Guest** to see **Completed**. Try the simulated lamp and check out when finished.
+
+Stop the pilot with `docker compose --profile ui stop`. Compose preserves the event history when stopped.
+
 ## Optional Home Assistant container
 
 Validate the config using Home Assistant Core. The supplied defaults use a pinned Home Assistant 2026.11.2 image and stock template integrations.
