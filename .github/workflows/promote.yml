@@ -1,32 +1,99 @@
-name: Promote or roll back a reviewed pilot release
+name: Promote or roll back the verified hotel desk
 on:
   workflow_dispatch:
     inputs:
-      release_tag:
-        description: Reviewed and retained vX.Y.Z release tag
+      source_commit:
+        description: Full source commit recorded by the approved build
         required: true
         type: string
-permissions:
-  contents: read
+      image_digest:
+        description: sha256 digest recorded by the approved build
+        required: true
+        type: string
+permissions: {}
 concurrency:
   group: limi-hotel-pilot-deploy
   cancel-in-progress: false
 jobs:
   release:
-    if: github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, linux, limi-hotel-pilot]
+    if: github.ref == 'refs/heads/main' && github.event.repository.private
+    runs-on: [self-hosted, linux, X64, limi-hotel-pilot]
     environment: hotel-pilot
+    permissions:
+      contents: read
+      packages: read
+      attestations: read
     steps:
-      - name: Check release tag syntax
+      - name: Authenticate and verify the exact image and source
         env:
-          RELEASE_TAG: ${{ inputs.release_tag }}
-        run: '[[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
-      - uses: actions/checkout@v4
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
+          IMAGE_DIGEST: ${{ inputs.image_digest }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          image="ghcr.io/${GITHUB_REPOSITORY,,}-security@$IMAGE_DIGEST"
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/hotel-docker.XXXXXX")
+          printf 'DOCKER_CONFIG=%s\n' "$DOCKER_CONFIG" >> "$GITHUB_ENV"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          gh attestation verify "oci://$image" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+            --source-ref refs/heads/main --source-digest "$SOURCE_COMMIT" \
+            --no-public-good --deny-self-hosted-runners
+          printf 'SECURITY_IMAGE=%s\n' "$image" >> "$GITHUB_ENV"
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
-          ref: ${{ inputs.release_tag }}
+          ref: ${{ inputs.source_commit }}
           persist-credentials: false
-      - name: Promote the selected release
+      - name: Activate approved images and verify the loopback service
         env:
-          RELEASE_TAG: ${{ inputs.release_tag }}
           HOTEL_PILOT_DEPLOY_ROOT: ${{ vars.HOTEL_PILOT_DEPLOY_ROOT }}
-        run: bash scripts/promote.sh
+          HOTEL_DESK_INGRESS_SUBNET: ${{ vars.HOTEL_DESK_INGRESS_SUBNET }}
+          HOTEL_DESK_API_SUBNET: ${{ vars.HOTEL_DESK_API_SUBNET }}
+          HOTEL_DESK_AUDIT_SUBNET: ${{ vars.HOTEL_DESK_AUDIT_SUBNET }}
+          PILOT_PORT: ${{ vars.HOTEL_DESK_PORT || '18794' }}
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$HOTEL_PILOT_DEPLOY_ROOT" == /* && -d "$HOTEL_PILOT_DEPLOY_ROOT" ]]
+          [[ "$PILOT_PORT" =~ ^[1-9][0-9]{3,4}$ && "$PILOT_PORT" -le 65535 ]]
+          test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
+          export PILOT_STATE_DIR="$HOTEL_PILOT_DEPLOY_ROOT/service-desk"
+          export HOTEL_DESK_CONFIG_DIR="$PILOT_STATE_DIR/config/$SOURCE_COMMIT"
+          test -f "$PILOT_STATE_DIR/pki/ingress/server.key"
+          test -f "$PILOT_STATE_DIR/pki/harness/server.key"
+          test -f "$PILOT_STATE_DIR/pki/audit/server.key"
+          test -s "$PILOT_STATE_DIR/audit.key"
+          test -s "$PILOT_STATE_DIR/audit-pseudonym.key"
+          export HOTEL_CERT_REVISION
+          HOTEL_CERT_REVISION=$(cat "$PILOT_STATE_DIR"/pki/{ingress,harness,audit}/{ca,server}.pem | sha256sum | cut -d' ' -f1)
+          mkdir -p "$HOTEL_DESK_CONFIG_DIR"
+          jq '.rooms |= {"201": ."201", "301": ."301"}' config/property.json > "$HOTEL_DESK_CONFIG_DIR/property.json"
+          jq 'del(.workspaces.room) | .workspaces.guest.tools -= ["room.light.set"] | .channel_mapping.native_chat = "typed case.submit"' \
+            config/workspaces.json > "$HOTEL_DESK_CONFIG_DIR/workspaces.json"
+          cp security/service-desk.Caddyfile "$HOTEL_DESK_CONFIG_DIR/service-desk.Caddyfile"
+          compose=(docker compose -f security/service-desk.compose.yaml)
+          "${compose[@]}" config --quiet
+          "${compose[@]}" pull
+          "${compose[@]}" up -d --wait --wait-timeout 90 --no-build --pull never
+          images=$("${compose[@]}" config --format json)
+          for service in harness audit ingress; do
+            image=$(jq -er --arg service "$service" '.services[$service].image' <<< "$images")
+            [[ "$image" =~ @sha256:[0-9a-f]{64}$ ]]
+            image_id=$(docker image inspect --format '{{.Id}}' "$image")
+            test "$(docker inspect --format '{{.Image}}' "$("${compose[@]}" ps -q "$service")")" = "$image_id"
+          done
+          probe=(curl --noproxy '*' --silent --show-error --max-time 5 --cacert "$PILOT_STATE_DIR/pki/ingress/ca.pem")
+          url="https://localhost:$PILOT_PORT"
+          "${probe[@]}" --fail --retry 8 --retry-all-errors "$url/health"
+          test "$("${probe[@]}" -o /dev/null -w '%{http_code}' "$url/v1/status")" = 401
+          test "$("${probe[@]}" -o /dev/null -w '%{http_code}' -X POST "$url/v1/actions")" = 404
+          test "$("${probe[@]}" -o /dev/null -w '%{http_code}' -X POST "$url/v1/security/enroll/begin")" = 404
+          printf 'Active source `%s`\n\nVerified image `%s`\n' "$SOURCE_COMMIT" "$SECURITY_IMAGE" >> "$GITHUB_STEP_SUMMARY"
+      - name: Clear registry credentials
+        if: always() && env.DOCKER_CONFIG != ''
+        run: docker logout ghcr.io

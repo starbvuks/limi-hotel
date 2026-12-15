@@ -1,0 +1,17 @@
+{
+	admin off
+	auto_https disable_redirects
+}
+
+https://:8443 {
+	tls /run/hotel-ingress/server.pem /run/hotel-ingress/server.key
+	@desk path /health /v1/join /v1/security/login/begin /v1/security/login/finish /v1/security/renew /v1/status /v1/context /v1/wiki /v1/stays/invite /v1/stays/checkout /v1/requests /v1/rehearsal/clock /v1/work /v1/cases/* /v1/work/*
+	route {
+		reverse_proxy @desk https://harness:8777 {
+			transport http {
+				tls_trust_pool file /run/hotel-ingress/ca.pem
+			}
+		}
+		respond 404
+	}
+}

@@ -1,0 +1,72 @@
+name: limi-hotel-secure-desk
+services:
+  harness:
+    extends:
+      file: compose.yaml
+      service: harness
+    build: !reset null
+    image: ${SECURITY_IMAGE:?Set the verified desk image}
+    environment:
+      PILOT_BIND: 0.0.0.0
+      PILOT_COMMISSIONING: "0"
+    networks: !override [api, audit]
+    volumes:
+      - ${HOTEL_DESK_CONFIG_DIR:?Set the approved desk configuration}/property.json:/app/config/property.json:ro
+      - ${HOTEL_DESK_CONFIG_DIR:?Set the approved desk configuration}/workspaces.json:/app/config/workspaces.json:ro
+    labels:
+      limi.owner: limi-hotel/limi-hotel-secure-desk
+    healthcheck:
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+  audit:
+    extends:
+      file: compose.yaml
+      service: audit
+    image: ${SECURITY_IMAGE:?Set the verified desk image}
+    labels:
+      limi.owner: limi-hotel/limi-hotel-secure-desk
+  ingress:
+    image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    command: [caddy, run, --config, /etc/caddy/Caddyfile, --adapter, caddyfile]
+    environment:
+      HOTEL_CERT_REVISION: ${HOTEL_CERT_REVISION:-local}
+    ports:
+      - 127.0.0.1:${PILOT_PORT:?Set the secure desk loopback port}:8443
+    volumes:
+      - ${HOTEL_DESK_CONFIG_DIR:?Set the approved desk configuration}/service-desk.Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${PILOT_STATE_DIR:?Set the private desk state path}/pki/ingress:/run/hotel-ingress:ro
+    networks: [ingress, api]
+    depends_on:
+      harness:
+        condition: service_healthy
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: [no-new-privileges:true]
+    tmpfs: [/tmp, /data, /config]
+    labels:
+      limi.owner: limi-hotel/limi-hotel-secure-desk
+    restart: unless-stopped
+networks:
+  ingress:
+    ipam:
+      config: [{subnet: "${HOTEL_DESK_INGRESS_SUBNET:-10.247.206.0/28}"}]
+    labels: {limi.owner: limi-hotel/limi-hotel-secure-desk}
+  api:
+    internal: true
+    ipam:
+      config: [{subnet: "${HOTEL_DESK_API_SUBNET:-10.247.206.16/28}"}]
+    labels: {limi.owner: limi-hotel/limi-hotel-secure-desk}
+  audit:
+    internal: true
+    ipam:
+      config: [{subnet: "${HOTEL_DESK_AUDIT_SUBNET:-10.247.206.32/28}"}]
+    labels: {limi.owner: limi-hotel/limi-hotel-secure-desk}
+volumes:
+  harness-data:
+    labels: {limi.owner: limi-hotel/limi-hotel-secure-desk}
+  audit-data:
+    labels: {limi.owner: limi-hotel/limi-hotel-secure-desk}

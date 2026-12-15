@@ -8,7 +8,7 @@
     "entrypoint": "scripts/start-pilot.sh",
     "requires": ["Python 3", "Bash", "curl", "Docker Engine or Docker Desktop", "Docker Compose v2"],
     "rerun": "reuses the same project, grants and persistent volumes",
-    "updates_and_rollback": "scripts/promote.sh, environment-approved GitHub Actions workflow",
+    "updates_and_rollback": ".github/workflows/promote.yml, environment-approved digest promotion and rollback",
     "private_installer_url": null
   },
   "profile": {
