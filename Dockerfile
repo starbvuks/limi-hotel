@@ -5,3 +5,4 @@ COPY config /app/config
 COPY wiki /app/wiki
 ENV PYTHONUNBUFFERED=1
 CMD ["python", "pilot.py"]
+COPY commissioning/gateway.py /app/commissioning/gateway.py

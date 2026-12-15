@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "light": {"label": "Bedside lamp", "capability": "light.set"},
+  "sensors": {
+    "temperature": {"label": "Room temperature", "class": "temperature", "unit": "°C", "min": -60, "max": 100, "min_fixture": 10, "max_fixture": 40, "step": 0.1, "initial": 21.2, "guest": true},
+    "door": {"label": "Entry contact", "class": "door", "initial": false, "guest": true},
+    "humidity": {"label": "Relative humidity", "class": "humidity", "unit": "%", "min": 0, "max": 100, "step": 1, "initial": 46, "guest": true},
+    "illuminance": {"label": "Light level", "class": "illuminance", "unit": "lx", "min": 0, "max": 100000, "step": 1, "initial": 180},
+    "co2": {"label": "CO₂", "class": "carbon_dioxide", "unit": "ppm", "min": 0, "max": 10000, "step": 1, "initial": 620},
+    "window": {"label": "Window contact", "class": "window", "initial": false},
+    "motion": {"label": "Motion", "class": "motion", "initial": false},
+    "occupancy": {"label": "Presence", "class": "occupancy", "initial": false},
+    "leak": {"label": "Water leak", "class": "moisture", "initial": false},
+    "hvac_running": {"label": "HVAC running", "class": "running", "initial": false},
+    "device_battery": {"label": "Device battery", "class": "battery", "unit": "%", "min": 0, "max": 100, "step": 1, "initial": 92},
+    "power": {"label": "Room circuit power", "class": "power", "unit": "W", "min": 0, "max": 20000, "step": 1, "initial": 30}
+  }
+}

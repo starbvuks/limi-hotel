@@ -1,0 +1,60 @@
+services:
+  harness:
+    image: limi-hotel-commissioning:${COMMISSION_RELEASE:-local}
+    environment:
+      PILOT_COMMISSIONING: "1"
+    security_opt: [no-new-privileges:true]
+  room-201:
+    image: limi-hotel-commissioning:${COMMISSION_RELEASE:-local}
+    environment:
+      DEVICE_BACKEND: gateway
+      ROOM_GATEWAY_URL: http://device-gateway:8780
+    volumes: !override
+      - room-201-data:/data
+      - ${PILOT_STATE_DIR}/room-201.token:/run/pilot/room.token:ro
+    security_opt: [no-new-privileges:true]
+  dashboard:
+    image: limi-hotel-commissioning-dashboard:${COMMISSION_RELEASE:-local}
+  device-gateway:
+    build: .
+    image: limi-hotel-commissioning:${COMMISSION_RELEASE:-local}
+    command: [python, -m, commissioning.gateway]
+    depends_on:
+      harness:
+        condition: service_healthy
+    environment:
+      HA_URL: http://home-assistant:8123
+      PILOT_API: http://harness:8777
+    networks: [default, devices]
+    volumes:
+      - ${PILOT_STATE_DIR}/gateway-secrets:/run/gateway:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    labels:
+      limi.owner: limi-hotel/limi-hotel-commissioning
+  home-assistant:
+    networks: [devices]
+    ports: !reset []
+    volumes: !override
+      - ha-data:/config
+      - ${PILOT_STATE_DIR}/configuration.yaml:/config/configuration.yaml:ro
+      - ./commissioning/ha_bootstrap.py:/opt/ha_bootstrap.py:ro
+      - ./commissioning/ha_fixture.py:/opt/ha_fixture.py:ro
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8123/', timeout=3).close()"]
+      interval: 3s
+      timeout: 4s
+      retries: 50
+networks:
+  devices:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${COMMISSION_DEVICE_SUBNET:-10.247.203.16/28}
+    labels:
+      limi.owner: limi-hotel/limi-hotel-commissioning
+  default:
+    labels:
+      limi.owner: limi-hotel/limi-hotel-commissioning

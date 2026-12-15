@@ -16,6 +16,9 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parent
 PROPERTY = json.loads((ROOT / "config/property.json").read_text())
 TOOLS = json.loads((ROOT / "config/tools.json").read_text())
+DEVICE_SENSORS = json.loads((ROOT / "config/commissioning-devices.json").read_text())["sensors"]
+COMMISSIONING = os.getenv("PILOT_COMMISSIONING") == "1"
+SENSOR_NAMES = tuple(DEVICE_SENSORS) if COMMISSIONING else ("temperature", "door")
 WORKSPACES = json.loads((ROOT / "config/workspaces.json").read_text())["workspaces"]
 IDENTITY = Path(os.getenv("PILOT_IDENTITY", "/run/pilot/identity.json"))
 DB = Path(os.getenv("PILOT_DB", "/data/hotel.db"))
@@ -300,6 +303,17 @@ def wait_for_status(db, role, stay, query, authorization):
         sleep(0.25)
 
 
+def room_observations(db, room, names):
+    row = db.execute("SELECT data FROM observations WHERE room=?", (room,)).fetchone()
+    saved = json.loads(row["data"]) if row else {}
+    sensors = {}
+    for name in names:
+        sensor = saved.get(name, {"status": "offline", "value": None})
+        if sensor.get("status") == "ok" and time() - sensor.get("observed_at", 0) > PROPERTY["sensor_max_age_seconds"]:
+            sensor.update({"status": "stale", "value": None})
+        sensors[name] = sensor
+    return sensors
+
 def dispatch(db, method, path, query, body, header):
     if method == "GET" and path == "/health":
         return {"ok": db.execute("SELECT 1").fetchone()[0] == 1}
@@ -321,15 +335,20 @@ def dispatch(db, method, path, query, body, header):
     if method == "GET" and path == "/v1/context":
         scope(role, "guest")
         manifest = PROPERTY["rooms"][room]
-        row = db.execute("SELECT data FROM observations WHERE room=?", (room,)).fetchone()
-        sensors = json.loads(row["data"]) if row else {}
-        for name in ("temperature", "door"):
-            sensor = sensors.setdefault(name, {})
-            if time() - sensor.get("observed_at", 0) > PROPERTY["sensor_max_age_seconds"]:
-                sensor.update({"status": "stale" if sensor else "offline", "value": None})
+        names = [name for name in SENSOR_NAMES if DEVICE_SENSORS[name].get("guest")]
+        sensors = room_observations(db, room, names)
         return {"stay": stay, "room": room, "area": manifest["area"], "sensors": sensors,
                 "tools": WORKSPACES["guest"]["tools"],
                 "context_version": TOOLS["context_version"]}
+    if COMMISSIONING and method == "GET" and path == "/v1/commission/devices":
+        scope(role, "operator")
+        selected = query.get("room", ["201"])[0]
+        need(selected == "201", 404, "room_not_commissioned")
+        return {"room": selected, "fixtures": True, "sensors": room_observations(db, selected, SENSOR_NAMES)}
+    if COMMISSIONING and method == "GET" and path == "/v1/worker/scope":
+        scope(role, "room")
+        need(room == "201", 403, "room_not_commissioned")
+        return {"room": room}
     if method == "GET" and path == "/v1/wiki":
         scope(role, "guest", "staff", "reviewer")
         name = query.get("page", ["hotel"])[0]
@@ -351,6 +370,7 @@ def dispatch(db, method, path, query, body, header):
         scope(role, "operator")
         room = body.get("room")
         need(isinstance(room, str) and room in PROPERTY["rooms"], 400, "room_unknown")
+        need(not COMMISSIONING or room == "201", 404, "room_not_commissioned")
         need(not db.execute("SELECT 1 FROM stays WHERE room=? AND active=1", (room,)).fetchone(),
              409, "room_has_active_stay")
         stay, code = new_id(), secrets.token_urlsafe(32)
@@ -437,18 +457,31 @@ def dispatch(db, method, path, query, body, header):
         trace(db, "room.light.set", "completion_verified" if verified else "unconfirmed",
               row["stay"], room, row["id"])
         return {"status": state}
+    if COMMISSIONING and path == "/v1/worker/verify":
+        scope(role, "room")
+        need(room == "201", 403, "room_not_commissioned")
+        row = one(db, """SELECT a.room,a.value,a.capability FROM actions a JOIN stays s ON s.id=a.stay
+            WHERE a.id=? AND a.room=? AND a.lease=? AND a.status='leased' AND a.until>?
+            AND s.active=1 AND s.expires>? AND s.room=a.room""",
+                  body.get("id"), room, body.get("lease"), time(), time())
+        need(row["capability"] == "light.set", 403, "capability_scope_denied")
+        return {"room": row["room"], "value": bool(row["value"])}
     if path == "/v1/worker/observe":
         scope(role, "room")
         sensors = {}
-        for name in ("temperature", "door"):
+        for name in SENSOR_NAMES:
+            spec = DEVICE_SENSORS[name]
             item = body.get(name)
             need(isinstance(item, dict) and item.get("status") in ("ok", "offline"), 400, "invalid_observation")
             stamp, value = item.get("observed_at"), item.get("value")
             need(type(stamp) in (int, float) and 0 <= stamp <= time() + 10, 400, "invalid_observation_timestamp")
-            valid = (type(value) in (int, float) and -60 <= value <= 100) if name == "temperature" else type(value) is bool
+            valid = (type(value) in (int, float) and spec["min"] <= value <= spec["max"]) if "unit" in spec else type(value) is bool
             need(valid if item["status"] == "ok" else value is None, 400, "invalid_observation_value")
             sensors[name] = {"status": item["status"], "observed_at": stamp, "value": value,
-                             "unit": "°C" if name == "temperature" else "open"}
+                             "unit": spec.get("unit", "open" if name == "door" else None)}
+            reported = item.get("source_reported_at")
+            if type(reported) in (int, float) and 0 <= reported <= time() + 10:
+                sensors[name]["source_reported_at"] = reported
         db.execute("INSERT INTO observations VALUES(?,?) ON CONFLICT(room) DO UPDATE SET data=excluded.data",
                    (room, json.dumps(sensors)))
         return {"accepted": True}

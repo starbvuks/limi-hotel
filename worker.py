@@ -11,10 +11,10 @@ from urllib.request import Request, urlopen
 from pilot import PROPERTY
 
 
-def request(url, token, body=None):
+def request(url, token, body=None, *, timeout=3):
     data = json.dumps(body).encode() if body is not None else None
     req = Request(url, data, {"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
-    with urlopen(req, timeout=3) as response:
+    with urlopen(req, timeout=timeout) as response:
         return json.load(response)
 
 
@@ -22,11 +22,12 @@ class Devices:
     def __init__(self, room):
         self.room = PROPERTY["rooms"][room]
         self.backend = os.getenv("DEVICE_BACKEND", "simulator")
-        if self.backend not in ("simulator", "home-assistant"):
+        if self.backend not in ("simulator", "home-assistant", "gateway"):
             raise ValueError("Unknown DEVICE_BACKEND")
         self.state_path = Path("/data/light.json")
         self.ha_url = os.getenv("HA_URL", "")
         self.token_path = Path("/run/pilot/ha.token")
+        self.gateway_url = os.getenv("ROOM_GATEWAY_URL", "")
 
     def ha(self, path, body=None):
         token = self.token_path.read_text().strip()
@@ -34,7 +35,10 @@ class Devices:
             raise ValueError("Home Assistant token is missing")
         return request(self.ha_url + "/api/" + path, token, body)
 
-    def set_light(self, value):
+    def set_light(self, value, job, room_token):
+        if self.backend == "gateway":
+            command = {"id": job["id"], "lease": job["lease"]}
+            return request(self.gateway_url + "/light", room_token, command)["observed"]
         entity = self.room["entities"]["light"]
         if self.backend == "simulator":
             temporary = self.state_path.with_suffix(".tmp")
@@ -55,7 +59,9 @@ class Devices:
             sleep(0.2)
         return None
 
-    def observe(self):
+    def observe(self, room_token):
+        if self.backend == "gateway":
+            return request(self.gateway_url + "/sensors", room_token, timeout=5)
         sensors = {}
         for name in ("temperature", "door"):
             try:
@@ -90,12 +96,12 @@ def main(room):
     while True:
         try:
             if monotonic() >= next_observation:
-                request(api + "observe", token, devices.observe())
+                request(api + "observe", token, devices.observe(token))
                 next_observation = monotonic() + 10
             job = request(api + "lease", token, {})["job"]
             if job:
                 try:
-                    observed = devices.set_light(bool(job["value"]))
+                    observed = devices.set_light(bool(job["value"]), job, token)
                 except (OSError, ValueError, KeyError):
                     observed = None
                 try:

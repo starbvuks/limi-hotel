@@ -58,6 +58,7 @@ A simulated Home Assistant helper can report the same state for a long time. The
 
 ## Handoff
 
+- [Home Assistant commissioning kit and security standard](docs/commissioning.md)
 - [Founder review and commissioning gates](docs/founder-review.md)
 
 - [Architecture and boundaries](docs/architecture.md)

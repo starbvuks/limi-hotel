@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "id": "hotel-commissioning-local",
+  "target": "Docker Engine with Compose",
+  "mode": "loopback-fixtures",
+  "room": "201",
+  "image": "ghcr.io/home-assistant/home-assistant@sha256:493a07e8f6530fc640223f4a0a5248f20a61ca2f718bb1d31efbf08a2c5ea28f",
+  "site_inputs": {
+    "property_id": "property manifest",
+    "device_bindings": "verified room and area IDs, entities, units, heartbeat and permitted commands",
+    "identity": "Bifrost issuer and hotel staff directory",
+    "stays": "authorized front desk or PMS",
+    "network": "property host, device VLAN, permitted routes, TLS and time synchronization",
+    "storage": "protected volumes, retention and off-host backup destination",
+    "recovery": "agreed availability and restore objectives"
+  }
+}
