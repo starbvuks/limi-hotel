@@ -54,6 +54,8 @@ A simulated Home Assistant helper can report the same state for a long time. The
 
 ## Handoff
 
+- [Founder review and commissioning gates](docs/founder-review.md)
+
 - [Architecture and boundaries](docs/architecture.md)
 - [GitHub and pilot host setup](docs/bootstrap.md)
 - [Native app contract](docs/native-contract.md)
