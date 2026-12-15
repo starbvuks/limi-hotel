@@ -2,6 +2,8 @@
 
 [Visual map of the guest, housekeeping and room-control flows](system-map.html)
 
+[Technical diagrams for placement, request paths and recovery](technical-architecture.html) · [Property scaling design and commissioning gates](property-scale-design.md)
+
 ## Data and control
 
 ```mermaid

@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LIMI Hotel technical architecture</title>
+<style>
+  :root {
+    color-scheme: light;
+    font: 16px/1.42 system-ui, -apple-system, sans-serif;
+    color: #172638;
+    background: #edf2f5;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; }
+  main { max-width: 1230px; margin: auto; }
+  section {
+    border: 1px solid #d0dbe4; border-radius: 18px; margin-bottom: 26px;
+    padding: 26px; background: #fff;
+  }
+  section:last-child { margin-bottom: 0; }
+  h1, h2, h3, h4, p { margin: 0; }
+  h1, h2 { font-size: clamp(22px, 3.2vw, 34px); letter-spacing: -.035em; line-height: 1.15; }
+  h3 { font-size: 17px; line-height: 1.25; }
+  h4 { font-size: 15px; line-height: 1.23; }
+  p { margin-top: 4px; }
+  code { font: .88em ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
+  .subtitle { margin-top: 7px; max-width: 78ch; color: #43586b; }
+  .legend { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 13px; }
+  .flag {
+    display: inline-block; font-size: 11px; font-weight: 720; letter-spacing: .015em;
+    padding: 2px 6px; border-radius: 4px; vertical-align: 2px;
+    background: #e9eff4; color: #243e54; border: 1px solid #c9d7e1;
+  }
+  .pilot { background: #dceee7; color: #144f39; border-color: #a9cdbc; }
+  .planned { background: #f3eafa; color: #533772; border-color: #d1bce2; }
+  .scaffold { background: #fff1d9; color: #624108; border-color: #dbc794; }
+  .band { border: 1px solid #d1dde7; padding: 12px; border-radius: 12px; margin-top: 12px; background: #eff4f8; }
+  .shared { border-color: #c6d5e8; background: #e9f0f9; }
+  .property { border-color: #b9d5c8; background: #eaf5ee; }
+  .devices { border-color: #d6cbe7; background: #f3eff9; }
+  .grid { display: grid; gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .band > .grid, header + .grid { margin-top: 8px; }
+  .box { background: #fff; border: 1px solid #d5dfe7; border-radius: 8px; padding: 9px 10px; min-width: 0; }
+  .box p, .note, .lane p, .band > p { font-size: 14px; color: #354c60; }
+  .arrow {
+    min-height: 26px; display: flex; align-items: center; justify-content: center; gap: 8px;
+    text-align: center; color: #3c526a; font-size: 13px; line-height: 1.2;
+  }
+  .arrow b { font-size: 19px; font-weight: 600; }
+  .arrow + .band { margin-top: 0; }
+  .lane { border: 1px solid #c8d8e2; border-radius: 10px; background: #f1f5f8; padding: 10px; }
+  .lane .box { margin-top: 7px; }
+  .lane .box p + p { margin-top: 6px; }
+  .instances .box { text-align: center; }
+  .instances .selected { border-color: #75a28c; background: #eff8f3; }
+  .service { border-color: #aacca9; background: #eaf5ec; }
+  .room-control { border-color: #d6c9e7; background: #f3eefa; }
+  .connect { margin-top: 10px; }
+  .commit {
+    padding: 11px 13px; margin-top: 11px; background: #19344a; color: #fff; border-radius: 9px;
+  }
+  .commit p { font-size: 14px; color: #e0ebf3; }
+  .note { margin-top: 9px; }
+  .failures { margin-top: 10px; }
+  .diagram-nav { display: flex; gap: 9px 18px; flex-wrap: wrap; margin: 0 0 16px; }
+  a { color: #244d73; text-underline-offset: 3px; }
+  @media (max-width: 760px) {
+    body { padding: 10px; }
+    section { padding: 14px; }
+    .grid, .four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 500px) {
+    .grid, .two, .four { grid-template-columns: 1fr; }
+    .arrow { justify-content: flex-start; }
+  }
+</style>
+<main>
+  <nav class="diagram-nav" aria-label="Architecture views">
+    <a href="#placement">Placement and scale</a>
+    <a href="#runtime">Runtime and requests</a>
+    <a href="#operations">Releases and recovery</a>
+  </nav>
+
+  <section id="placement">
+    <header>
+      <h1>LIMI Hotel · Placement and scale</h1>
+      <p class="subtitle">One reusable hotel platform. Each property runs its own operational workflows, room controls, and guest access.</p>
+      <div class="legend"><span class="flag pilot">Running in pilot</span><span class="flag scaffold">Local contract or scaffold</span><span class="flag planned">Proposed production design</span></div>
+    </header>
+    <div class="band shared">
+      <h3>Shared platform <span class="flag planned">Fleet services</span></h3>
+      <div class="grid">
+        <article class="box"><h4>Release catalog and CI</h4><p>Shared harness and workflow versions, room template, adapter packages, and approved rollout profiles.</p></article>
+        <article class="box"><h4>Property directory and enrollment</h4><p>Maps organization and property IDs to deployment, region, entry point, and release assignment.</p></article>
+        <article class="box"><h4>Bifrost issuer</h4><p>Delegates bounded credentials by property, audience and role. Property policy controls the available operations.</p></article>
+      </div>
+    </div>
+    <div class="arrow"><b aria-hidden="true">↓</b> Approved release and property configuration cross the deployment boundary</div>
+    <div class="grid instances" aria-label="Independent property deployments">
+      <article class="box selected"><h4>Property A · Independent hotel</h4><p>Own state, queues and device credentials.</p></article>
+      <article class="box"><h4>Property B · Tower</h4><p>Separate state. Multiple floor worker pools.</p></article>
+      <article class="box"><h4>Property C · Resort</h4><p>Separate state. Multiple buildings and service zones.</p></article>
+    </div>
+    <div class="arrow"><b aria-hidden="true">↓</b> Inside one property deployment</div>
+    <div class="band property">
+      <h3>One operational boundary per property <span class="flag pilot">One logical property today</span></h3>
+      <div class="grid">
+        <article class="box"><h4>Property coordination</h4><p>Harness API, policy and context, reviewer and staff queues, transactional state, event replay, scoped wiki.</p></article>
+        <article class="box"><h4>Guest and staff sessions</h4><p>Guest session follows a stay. Staff follows role, shift and coverage. Both persist identity independently of a running process.</p></article>
+        <article class="box"><h4>Hotel-specific bindings</h4><p>Room inventory, service catalog and SLA, schedules, language, device capabilities, and optional PMS or other adapters.</p></article>
+      </div>
+    </div>
+    <div class="arrow"><b aria-hidden="true">↓</b> Room manifest plus room-scoped credential reach the assigned floor or node</div>
+    <div class="band devices">
+      <h3>Floor and room execution <span class="flag pilot">Two simulated workers</span> <span class="flag scaffold">Home Assistant bindings</span></h3>
+      <div class="grid">
+        <article class="box"><h4>Placement domain</h4><p>A node can host many isolated room workers. Put floors on separate nodes when network layout, capacity or outage isolation calls for it.</p></article>
+        <article class="box"><h4>Room 201 and Room 202</h4><p>Same runtime image. Distinct room ID, policy, credentials and entity map. Each worker handles its own leased actions.</p></article>
+        <article class="box"><h4>Home Assistant and devices</h4><p>Local automation and entity state belong here. The adapter maps normalized room tools to the installed devices.</p></article>
+      </div>
+    </div>
+    <div class="grid connect">
+      <article class="box"><h4>Independent hotel</h4><p>One property node, one room-worker pool, one staff queue. Start with the sites’ supported equipment and existing staffing.</p></article>
+      <article class="box"><h4>Tower or resort</h4><p>Divide workers, gateways and staff coverage by floor, wing or building. Keep the property-wide case timeline and policy.</p></article>
+      <article class="box"><h4>Hotel group</h4><p>Replicate the property boundary. Roll out shared releases in cohorts. Grant multi-property staff explicit access and keep operational data scoped.</p></article>
+    </div>
+  </section>
+
+  <section id="runtime">
+    <header>
+      <h2>LIMI Hotel · Runtime and request paths</h2>
+      <p class="subtitle">The harness assembles authorized context and dispatches typed operations. A staff confirmation or a device read-back determines completion.</p>
+    </header>
+    <div class="grid connect">
+      <article class="box"><h4>Guest entry</h4><p><code>POST /v1/join</code> exchanges a one-use invite for an active stay session. Room and stay are resolved from the grant.</p></article>
+      <article class="box"><h4>Reviewer and staff entry</h4><p>Separate grants and work views. The reviewer approves a case. The claimant completes the work order.</p></article>
+      <article class="box"><h4>Native clients <span class="flag planned">Target</span></h4><p>Chat and app-local assistant voice produce the same typed actions. WebRTC is reserved for live media.</p></article>
+    </div>
+    <div class="arrow"><b aria-hidden="true">↓</b> Scoped session and typed input, with a stable request key for retries</div>
+    <div class="band shared">
+      <h3>Shared property harness <span class="flag pilot">Typed pilot API</span></h3>
+      <div class="grid four">
+        <article class="box"><h4>1 · Authenticate</h4><p>Check role, stay, room, expiry and revocation. Pilot grants simulate Bifrost.</p></article>
+        <article class="box"><h4>2 · Assemble context</h4><p>Workflow state, current room bindings, fresh observations, scoped wiki and available tools.</p></article>
+        <article class="box"><h4>3 · Choose operation</h4><p>Pilot routes directly by typed input. Future model chooses among allowed tool schemas.</p></article>
+        <article class="box"><h4>4 · Enforce and record</h4><p>Validate arguments and scope again. Apply dedupe and record the accepted transition.</p></article>
+      </div>
+    </div>
+    <div class="arrow"><b aria-hidden="true">↓</b> Workflow dispatch</div>
+    <div class="grid two">
+      <article class="lane service">
+        <h3>Towels · human work</h3>
+        <div class="box"><h4>Intake and review</h4><p><code>POST /v1/requests</code> creates one <strong>case ID</strong> per stay and request key. <code>POST /v1/cases/{id}/approve</code> creates one linked <strong>work ID</strong>.</p></div>
+        <div class="box"><h4>Staff queue and ownership</h4><p><code>GET /v1/work</code> returns cards and legal actions. <code>/v1/work/{id}/claim</code> assigns atomically. The claimant calls <code>/complete</code>. Overdue unclaimed work escalates.</p></div>
+        <div class="box"><h4>Result</h4><p>The case becomes completed when staff confirm delivery. The guest reads a stay-scoped event.</p></div>
+      </article>
+      <article class="lane room-control">
+        <h3>Lamp · physical control</h3>
+        <div class="box"><h4>Command queue</h4><p><code>POST /v1/actions</code> records <code>light.set</code> with a Boolean value. A missing room capability leaves the action unassigned.</p></div>
+        <div class="box"><h4>Execution and verification</h4><p><code>/v1/worker/lease</code> gives the authorized worker a 20-second lease in the pilot. The worker calls the room adapter and reads back the actual state.</p></div>
+        <div class="box"><h4>Result</h4><p><code>/v1/worker/complete</code> checks the lease and outcome. State becomes <strong>completed</strong> or <strong>unconfirmed</strong>.</p></div>
+      </article>
+    </div>
+    <div class="commit">
+      <h3>Durable state and relay → guest, staff and authorized agents</h3>
+      <p>Pilot SQLite holds stays, cases, work orders, actions, observations and ordered events. <code>GET /v1/status?after=&lt;cursor&gt;&amp;wait=10</code> replays missed events. The test dashboard polls every two seconds.</p>
+    </div>
+    <p class="note"><strong>Sensor input.</strong> Room workers post room-bound observations via <code>/v1/worker/observe</code>. Temperature and door were mapped as read-only. Stale or offline state is surfaced explicitly. Entry permission comes from service policy.</p>
+  </section>
+
+  <section id="operations">
+    <header>
+      <h2>LIMI Hotel · Releases, data and recovery</h2>
+      <p class="subtitle">There are two independent paths. CI installs approved versions. Runtime events report what is happening at the property.</p>
+    </header>
+    <div class="band shared">
+      <h3>Deployment path <span class="flag scaffold">Built locally, GitHub wiring pending</span></h3>
+      <div class="grid four">
+        <article class="box"><h4>1 · Version</h4><p>Shared deployment and workflows repo. Reproducible room template. Per-room config and entity bindings.</p></article>
+        <article class="box"><h4>2 · Validate</h4><p>Validate schemas, generated manifests and pinned Compose config. Check compatibility before promoting.</p></article>
+        <article class="box"><h4>3 · Promote</h4><p>Protected release tag → approved site runner → staged workers → health and readiness gates.</p></article>
+        <article class="box"><h4>4 · Roll back</h4><p>Reapply the previous approved release with volumes intact. Schema incompatibility needs a verified restore plan.</p></article>
+      </div>
+    </div>
+    <div class="band property">
+      <h3>Live runtime path <span class="flag pilot">State and cursor replay</span> <span class="flag planned">GitHub projection</span></h3>
+      <div class="grid">
+        <article class="box"><h4>Property state journal</h4><p>Commit the work transition and its event together. Clients resume from their last applied sequence. Agents move state through the API.</p></article>
+        <article class="box"><h4>Private Projects bridge</h4><p>Checkpoint event sequence and upsert opaque case/work IDs. Mirror approved room, kind, state and due fields. A bridge outage leaves the hotel workflow online.</p></article>
+        <article class="box"><h4>Protected data stores</h4><p>Store credentials, guest data and device observations within their authorized boundary. Git carries code, policy and approved configuration.</p></article>
+      </div>
+    </div>
+    <div class="band devices">
+      <h3>Recovery by failure boundary</h3>
+      <div class="grid">
+        <article class="box"><h4>Room worker stops <span class="flag pilot">Verified</span></h4><p>Work and action remain durable. A replacement claims pending or expired work using the same room identity.</p></article>
+        <article class="box"><h4>Gateway or floor node fails <span class="flag planned">Required</span></h4><p>Fence the old writer. Reconcile actual device state before retrying. Keep staff requests visible and show room controls as degraded.</p></article>
+        <article class="box"><h4>Property state host fails <span class="flag planned">Required</span></h4><p>Restore through tested backups or property-scoped replication, with agreed recovery time and data loss limits.</p></article>
+      </div>
+    </div>
+    <div class="commit">
+      <h3>Measure the boundary that made the decision</h3>
+      <p>Track acknowledgment, review, assignment, escalation and resolution separately. Link first tool and argument validity, access denial, verified outcome and staff correction to the contract, release and operation.</p>
+    </div>
+    <p class="note"><strong>Release rule of thumb.</strong> Expand only after demonstrating the property’s real bindings, isolation, device read-back, degraded operation and restore against its requirements.</p>
+  </section>
+</main>
+</html>
