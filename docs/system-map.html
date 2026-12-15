@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LIMI Hotel · Request flow and system boundaries</title>
+<style>
+  :root {
+    color-scheme: light;
+    font: 16px/1.45 system-ui, -apple-system, sans-serif;
+    color: #182738;
+    background: #eef2f5;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 22px; }
+  main {
+    width: min(100%, 975px);
+    margin: auto;
+    padding: 30px;
+    background: #fff;
+    border: 1px solid #d9e1e8;
+    border-radius: 20px;
+  }
+  h1, h2, h3, p { margin: 0; }
+  h1 { font-size: clamp(25px, 4vw, 38px); letter-spacing: -.035em; line-height: 1.12; }
+  header p { color: #46576a; margin-top: 7px; }
+  h2 { font-size: 17px; letter-spacing: -.01em; }
+  h3 { font-size: 16px; line-height: 1.22; }
+  .node p, .foundation p, footer p { margin-top: 4px; font-size: 15px; }
+  .stack { margin-top: 19px; }
+  .node, .foundation article {
+    padding: 11px 14px;
+    border: 1px solid #d6e0e8;
+    border-radius: 10px;
+    background: #fff;
+  }
+  .entry, .harness, .state { text-align: center; }
+  .entry { background: #f3f6f9; }
+  .harness { background: #e9f0fa; border-color: #adc1dd; }
+  .state { background: #1a3146; color: #fff; border-color: #1a3146; }
+  .state p { color: #e1eef8; }
+  .arrow {
+    display: block;
+    height: 25px;
+    text-align: center;
+    color: #3f5d75;
+    font-size: 21px;
+    line-height: 25px;
+  }
+  .branches {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0,1fr));
+    gap: 12px;
+    margin: 0 0 10px;
+  }
+  .branch {
+    padding: 12px;
+    border: 1px solid;
+    border-radius: 13px;
+  }
+  .branch h2 { margin-bottom: 8px; }
+  .branch .node { border-color: transparent; }
+  .branch .arrow { height: 19px; line-height: 19px; font-size: 18px; }
+  .service { background: #e8f4ee; border-color: #bddac9; }
+  .service h2, .service .arrow { color: #24523f; }
+  .device { background: #f1edf9; border-color: #d7cbe9; }
+  .device h2, .device .arrow { color: #503672; }
+  .foundation {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin: 14px 0 0;
+  }
+  .foundation article { background: #f4f7fa; }
+  footer { margin-top: 16px; padding-top: 12px; border-top: 1px solid #d9e1e8; }
+  footer p { color: #425466; }
+  footer strong { color: #182738; }
+  @media (max-width: 640px) {
+    body { padding: 9px; }
+    main { padding: 16px; }
+    .branches, .foundation { grid-template-columns: 1fr; }
+  }
+</style>
+<main>
+  <header>
+    <h1>LIMI Hotel · From request to result</h1>
+    <p>One property, one floor, two rooms. Follow a towel request or a lamp command.</p>
+  </header>
+
+  <div class="stack" aria-label="Request entry and routing">
+    <article class="node entry">
+      <h3>Guest checks in and makes a request</h3>
+      <p>A one-use invite binds the stay to Room 201. Use a button in the pilot. Native chat and voice will use the same route.</p>
+    </article>
+    <span class="arrow" aria-hidden="true">↓</span>
+    <article class="node harness">
+      <h3>LIMI harness checks scope and routes the request</h3>
+      <p>Looks up the stay and room, checks allowed tools and validates the action and its inputs.</p>
+    </article>
+  </div>
+  <span class="arrow" aria-hidden="true">↓</span>
+  <div class="branches">
+    <section class="branch service" aria-label="Towel request sequence">
+      <h2>Service request · “Bring two towels”</h2>
+      <article class="node">
+        <h3>1. Intake records a case</h3>
+        <p>A retry returns the same case.</p>
+      </article>
+      <span class="arrow" aria-hidden="true">↓</span>
+      <article class="node">
+        <h3>2. Reviewer dispatches the work</h3>
+        <p>Creates a linked job in the housekeeping queue.</p>
+      </article>
+      <span class="arrow" aria-hidden="true">↓</span>
+      <article class="node">
+        <h3>3. Housekeeping claims and completes</h3>
+        <p>The assigned person confirms delivery.</p>
+      </article>
+      <span class="arrow" aria-hidden="true">↓</span>
+    </section>
+    <section class="branch device" aria-label="Lamp command sequence">
+      <h2>Room control · “Turn the lamp on”</h2>
+      <article class="node">
+        <h3>1. Harness queues the allowed command</h3>
+        <p>Only Room 201’s lamp is in scope for this stay.</p>
+      </article>
+      <span class="arrow" aria-hidden="true">↓</span>
+      <article class="node">
+        <h3>2. Room 201 worker takes the command</h3>
+        <p>A short lease lets a replacement worker recover it.</p>
+      </article>
+      <span class="arrow" aria-hidden="true">↓</span>
+      <article class="node">
+        <h3>3. Worker verifies the device result</h3>
+        <p>Sets the lamp and reads its state back from the simulator or Home Assistant.</p>
+      </article>
+      <span class="arrow" aria-hidden="true">↓</span>
+    </section>
+  </div>
+  <article class="node state">
+    <h3>Durable state and event relay → updates for guest and staff</h3>
+    <p>“Completed” or “On · verified” comes from a recorded event. Reconnected clients can replay missed updates.</p>
+  </article>
+
+  <section class="foundation" aria-label="System ownership">
+    <article>
+      <h3>Bifrost · Access</h3>
+      <p>Issues scoped grants. Checkout revokes guest access.</p>
+    </article>
+    <article>
+      <h3>Private Git · Configuration</h3>
+      <p>Versions room templates and releases. Projects mirrors approved work fields.</p>
+    </article>
+    <article>
+      <h3>Hotel wiki · Knowledge</h3>
+      <p>Supplies approved hotel facts and room facts within scope.</p>
+    </article>
+  </section>
+  <footer>
+    <p><strong>Running locally.</strong> Browser test screens, simulated access and devices, two room workers, and durable request history.</p>
+    <p><strong>Next integrations.</strong> Native apps and voice, real Bifrost and Home Assistant bindings, and the private GitHub connection.</p>
+  </footer>
+</main>
+</html>

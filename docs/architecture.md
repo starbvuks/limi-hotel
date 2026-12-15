@@ -1,5 +1,7 @@
 # LIMI Hotel architecture
 
+[Visual map of the guest, housekeeping and room-control flows](system-map.html)
+
 ## Data and control
 
 ```mermaid
