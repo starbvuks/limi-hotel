@@ -85,3 +85,37 @@ jobs:
         run: docker compose logs --no-color --tail 25 harness room-201
       - if: always()
         run: docker compose stop
+  workspace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+      - name: Build the single-screen desk from the lockfile
+        working-directory: dashboard/desk
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+      - name: Package every property and verify room identities and board contracts
+        run: |
+          set -euo pipefail
+          python3 scripts/render-rooms.py --check
+          python3 scripts/prepare-property.py --workspace --output "$RUNNER_TEMP/properties"
+          for bundle in "$RUNNER_TEMP"/properties/*; do
+            python3 scripts/prepare-property.py --verify "$bundle"
+            python3 scripts/publish-property.py --handoff "$bundle" --check --owner offline-check \
+              --confirm-property "$(basename "$bundle")" --expected-source "$GITHUB_SHA"
+          done
+      - name: Preserve verified synthetic handoffs
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: verified-properties-${{ github.sha }}
+          path: ${{ runner.temp }}/properties/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7

@@ -73,9 +73,9 @@ def compare_repository(source, clone):
 
 def preflight_repositories(owner, manifest, handoff):
     expected_names = {entry["name"] for entry in manifest["repositories"]}
-    central = repository(owner, "limi-hotel", missing_ok=True)
+    central = repository(owner, PREPARE.CENTRAL, missing_ok=True)
     if central is None or not central.get("private") or central.get("archived"):
-        raise SystemExit("The approved owner must already have a private, active limi-hotel repository.")
+        raise SystemExit("The approved owner must already have a private, active deployment repository.")
     states = {}
     with tempfile.TemporaryDirectory(prefix="limi-property-preflight-") as temporary:
         for entry in manifest["repositories"]:
@@ -170,16 +170,20 @@ def publish_repositories(owner, manifest, handoff, states):
 
 
 def ensure_fields(owner, number, project):
-    existing_list = gh_json(
-        "project", "field-list", str(number), "--owner", owner, "--limit", "100", "--format", "json"
-    ).get("fields", [])
+    project_id = gh_json("project", "view", str(number), "--owner", owner, "--format", "json")["id"]
+    query = """query($id:ID!){node(id:$id){... on ProjectV2{fields(first:100){nodes{
+      ... on ProjectV2FieldCommon {name dataType}
+      ... on ProjectV2SingleSelectField {options {name}}
+    }}}}}"""
+    existing_list = gh_json("api", "graphql", "-f", f"query={query}", "-f",
+                            f"id={project_id}")["data"]["node"]["fields"]["nodes"]
     existing = {field["name"]: field for field in existing_list}
     for name, definition in project["fields"].items():
         data_type = definition["type"]
         options = definition.get("options", [])
         if name in existing:
             field = existing[name]
-            if field.get("type") != data_type:
+            if field.get("dataType") != data_type:
                 raise SystemExit(f"Projects field {name!r} has the wrong type.")
             existing_options = [option["name"] for option in field.get("options", [])]
             if data_type == "SINGLE_SELECT" and existing_options != options:
@@ -229,6 +233,10 @@ def main():
     parser.add_argument("--confirm-property", required=True)
     parser.add_argument("--expected-source", required=True)
     parser.add_argument("--check", action="store_true", help="Validate and show the plan without credentials or network calls.")
+    parser.add_argument("--personal", action="store_true",
+                        help="Use the self-owned personal account in the local GitHub CLI only.")
+    parser.add_argument("--repos-only", action="store_true",
+                        help="Bootstrap private repos separately from Projects authorization.")
     args = parser.parse_args()
     if not OWNER_RE.fullmatch(args.owner):
         raise SystemExit("GitHub owner is invalid.")
@@ -245,17 +253,46 @@ def main():
     if args.check:
         print("Offline check only; no credentials used and no remote calls made.")
         return
-    if os.environ.get("HOTEL_PUBLISH_AUTHORIZATION") != AUTHORIZATION:
-        raise SystemExit(f"Protected environment must set HOTEL_PUBLISH_AUTHORIZATION={AUTHORIZATION}.")
-    if not os.environ.get("GH_TOKEN"):
-        raise SystemExit("GH_TOKEN must be a short-lived token from the preconfigured scoped GitHub App.")
+    if args.personal:
+        if os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"):
+            raise SystemExit("Personal provisioning is local only.")
+        identity = gh_json("api", "user")
+        if identity["type"] != "User" or identity["login"].casefold() != args.owner.casefold():
+            raise SystemExit("Only the signed-in personal owner may provision this workspace.")
+        if manifest["property"] not in PREPARE.inventory()[1]:
+            raise SystemExit("Personal publishing requires a workspace property.")
+    else:
+        if args.repos_only or os.environ.get("HOTEL_PUBLISH_AUTHORIZATION") != AUTHORIZATION:
+            raise SystemExit(f"Protected environment must set HOTEL_PUBLISH_AUTHORIZATION={AUTHORIZATION}.")
+        if not os.environ.get("GH_TOKEN"):
+            raise SystemExit("GH_TOKEN must be a short-lived token from the preconfigured scoped GitHub App.")
+        organization = gh_json("api", f"orgs/{args.owner}")
+        if organization.get("login", "").casefold() != args.owner.casefold():
+            raise SystemExit("The configured owner is not the resolved GitHub organization.")
     current_source = run(["git", "-C", str(ROOT), "rev-parse", "HEAD"]).stdout.strip()
     if current_source != manifest["source_commit"]:
         raise SystemExit("Checked-out source does not match the handoff.")
-    organization = gh_json("orgs", args.owner)
-    if organization.get("login", "").casefold() != args.owner.casefold():
-        raise SystemExit("The configured owner is not the resolved GitHub organization.")
+    # Rebuild from the checked-out source before any writes. Checksums alone
+    # cannot authenticate files supplied by the caller.
+    if run(["git", "-C", str(ROOT), "status", "--porcelain", "--untracked-files=all",
+            "--", "scripts", "room-template", "rooms", "config", "wiki"]).stdout.strip():
+        raise SystemExit("Provisioning inputs must match the checked-out commit.")
+    with tempfile.TemporaryDirectory(prefix="limi-rebuild-") as temp:
+        rebuilt = Path(temp)
+        PREPARE.prepare(manifest["property"], ",".join(manifest["rooms"]), rebuilt)
+        compare_repository(rebuilt, args.handoff)
+    if args.personal:
+        private_source = repository(args.owner, PREPARE.CENTRAL)
+        if not private_source.get("private") or not private_source.get("permissions", {}).get("admin"):
+            raise SystemExit("Expected a private deployment repository under your administration.")
+        upstream = gh_json("api", f"repos/{args.owner}/{PREPARE.CENTRAL}/git/ref/heads/main")
+        if upstream["object"]["sha"] != current_source:
+            raise SystemExit("The personal deployment repository must hold this commit on main.")
     states = preflight_repositories(args.owner, manifest, args.handoff)
+    if args.repos_only:
+        publish_repositories(args.owner, manifest, args.handoff, states)
+        print("Repository-only bootstrap complete. Projects remains separate.")
+        return
     existing_project = matching_project(args.owner, project["title"], manifest)
     publish_repositories(args.owner, manifest, args.handoff, states)
     ensure_project(args.owner, manifest, project, existing_project)

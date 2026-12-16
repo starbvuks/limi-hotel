@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "room-template"))
 from validate_room import validate as validate_room_manifest
 
+CENTRAL = "limi-hotel-pilot"
 ROOM_PREFIX = "limi-hotel-room"
 COMMIT_RE = re.compile(r"[0-9a-f]{40}")
 
@@ -54,6 +55,24 @@ def selected_rooms(property_config, value):
     return rooms
 
 
+def inventory():
+    base = read_json(ROOT / "config/property.json")["property"]
+    ids = [row["id"] for row in read_json(ROOT / "config/london/workspace.json")["properties"]]
+    if (not ids or len(set([base, *ids])) != len(ids) + 1 or
+            not all(re.fullmatch(r"[a-z][a-z0-9-]{0,47}", key) for key in [base, *ids])):
+        raise SystemExit("Invalid or duplicate property identifier.")
+    return base, ids
+
+
+def prefix(key):
+    base, sites = inventory()
+    if key == base:
+        return ROOM_PREFIX
+    if key not in sites:
+        raise SystemExit("Property is not in the workspace manifest.")
+    return f"limi-hotel-{key}-room"
+
+
 def project_contract(property_config, rooms, repository_names):
     project = read_json(ROOT / "config/project.json")
     if project.get("visibility") != "private":
@@ -69,7 +88,7 @@ def project_contract(property_config, rooms, repository_names):
             continue
         views.append(view)
     project["title"] = f"{project['title']} · {property_config['property']}"
-    project["repositories"] = ["limi-hotel", *repository_names]
+    project["repositories"] = [CENTRAL, *repository_names]
     project["views"] = views
     return project
 
@@ -93,11 +112,24 @@ def validate_handoff(handoff):
     if manifest.get("project") != "project.json" or manifest.get("guest_data") != "excluded":
         raise SystemExit("Handoff project path or guest-data policy is invalid.")
 
+    if any(path.is_symlink() for path in handoff.rglob("*")):
+        raise SystemExit("Handoff contains a symbolic link.")
+    key = manifest["property"]
+    stem = prefix(key)
+    room_ids = selected_rooms(read_json(ROOT / "config/property.json"), ",".join(manifest["rooms"]))
+    expected = [(f"{stem}-template", "template", None)]
+    expected += [(f"{stem}-{room}", "room", room) for room in room_ids]
+    if key != inventory()[0]:
+        expected.insert(0, (f"limi-hotel-{key}", "property", None))
+    if [(repo["name"], repo["kind"], repo["room"]) for repo in manifest["repositories"]] != expected:
+        raise SystemExit("Incorrect repository inventory or room mapping.")
+    config = read_json(ROOT / "config/property.json")
+    config["property"] = key
+    if read_json(handoff / "project.json") != project_contract(config, room_ids, [r[0] for r in expected]):
+        raise SystemExit("Project contract does not match the selected property.")
     expected_paths = {"handoff.json", "project.json"}
     for repository in manifest["repositories"]:
         name = repository["name"]
-        if not re.fullmatch(r"limi-hotel-room-(?:template|[0-9]{3})", name):
-            raise SystemExit("Handoff repository name is invalid.")
         if repository["path"] != f"repositories/{name}":
             raise SystemExit("Repository path escapes the handoff.")
         repository_root = handoff / repository["path"]
@@ -143,10 +175,9 @@ def validate_handoff(handoff):
 
 def prepare(property_id, rooms_value, output):
     property_config = read_json(ROOT / "config/property.json")
-    if property_id != property_config["property"]:
-        raise SystemExit(
-            f"Property {property_id!r} does not match checked-in manifest {property_config['property']!r}."
-        )
+    stem = prefix(property_id)
+    base_id = property_config["property"]
+    property_config["property"] = property_id
     rooms = selected_rooms(property_config, rooms_value)
     source_commit = subprocess.check_output(
         ["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True
@@ -174,17 +205,31 @@ def prepare(property_id, rooms_value, output):
         }
         validate_room_manifest(expected)
         source_room = ROOT / "rooms" / room / "room.json"
-        if read_json(source_room) != expected:
+        if read_json(source_room) != {**expected, "property": base_id}:
             raise SystemExit(f"Room {room}: generated manifest drift; run render-rooms.py --check.")
-        planned.append((f"{ROOM_PREFIX}-{room}", "room", template_files, expected, room))
+        planned.append((f"{stem}-{room}", "room", template_files, expected, room))
 
-    planned.insert(0, (f"{ROOM_PREFIX}-template", "template", template_files, None, None))
+    planned.insert(0, (f"{stem}-template", "template", template_files, None, None))
+    if property_id != base_id:
+        planned.insert(0, (f"limi-hotel-{property_id}", "property", {
+            Path("wiki/hotel.md"): ROOT / "wiki/hotel.md",
+            Path(".github/ISSUE_TEMPLATE/operations.yml"): template / ".github/ISSUE_TEMPLATE/operations.yml",
+        }, None, None))
     for name, kind, files, room_manifest, room in planned:
         repository_names.append(name)
         relative_root = Path("repositories") / name
         repository_root = output / relative_root
         copy_files(files, repository_root)
+        if kind == "property":
+            write_json(repository_root / "property.json", {
+                "property": property_id, "source": source_commit,
+                "rooms": {room_id: {"repository": f"{stem}-{room_id}",
+                                    "floor": property_config["rooms"][room_id]["floor"]} for room_id in rooms},
+            })
+            write_json(repository_root / "project.json", project_contract(
+                property_config, rooms, [item[0] for item in planned]))
         if room_manifest is not None:
+            copy_files({Path("wiki/room.md"): ROOT / "wiki/room.md"}, repository_root)
             write_json(repository_root / "room.json", room_manifest)
         repository_files = source_files(repository_root)
         repositories.append({
@@ -228,6 +273,7 @@ def prepare(property_id, rooms_value, output):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--property-id")
+    parser.add_argument("--workspace", action="store_true")
     parser.add_argument("--rooms", default="")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--verify", type=Path)
@@ -240,6 +286,12 @@ def main():
         return
     if args.output is None:
         parser.error("--output is required unless --verify is used")
+    if args.workspace:
+        if args.property_id or args.rooms:
+            parser.error("--workspace builds all configured rooms and properties")
+        for key in inventory()[1]:
+            prepare(key, "", args.output / key)
+        return
     if args.property_id is None:
         parser.error("--property-id is required unless --verify is used")
     prepare(args.property_id, args.rooms, args.output)
