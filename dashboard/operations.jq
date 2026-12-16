@@ -1,4 +1,6 @@
 # Assemble the stock FlowFuse widgets with the existing pilot flow.
+include "walkthrough";
+
 (.[] | select(.id == "guest-page")) as $page |
 (.[] | select(.id == "stay")) as $group |
 (.[] | select(.id == "work-open")) as $table |
@@ -198,4 +200,4 @@ map(
   output("ops-latest-workflow"; "Keep the latest stage for each visible workflow";
     "($runs := payload[$exists(stage) and $exists(root)]; [$distinct($runs.root).($id := $; $runs[root = $id][0])])";
     "ops-tracker")
-]
+] | walkthrough

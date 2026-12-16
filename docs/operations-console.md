@@ -1,6 +1,6 @@
 # Hotel operations console
 
-[Open the console](http://127.0.0.1:18795/hotel/overview) on the pilot Mac. This is a stock FlowFuse dashboard on Node-RED. The operations profile adds navigation, Markdown, Mermaid diagrams and live tables using configuration only.
+[Open the walkthrough](http://127.0.0.1:18795/hotel/overview) on the pilot Mac. Check in to either room, **Ask for 3 towels**, then follow the enabled **Dispatch to housekeeping**, **Claim job**, and **Mark delivered** actions. The walkthrough shows one request, the model’s tool and quantity, and the guest-visible delivery status on a single stock FlowFuse page.
 
 - **Guest, Review, Housekeeping** test Rooms 201 and 301. The console has one active demo stay at a time.
 - **Guest intake agent** accepts a free-text towel request, runs the local model and submits a case for human review through the existing typed tool. Start a demo stay and enter “Could we get three clean towels?” Copy the case ID, or the run ID if no case was filed, into **Live workflows**.
@@ -11,6 +11,8 @@
 - **Data & release** maps records to their stores, recovery behavior, and the difference between the simulator, the secure desk API, and device commissioning.
 
 The console is loopback-only and uses synthetic identities. Treat it as a single-tester operator console. The reviewer projection is intentionally visible in Live workflows. The secure passkey desk uses a separate API and separate state.
+
+For shift handoff, use the dedicated role pages. Claim a Floor 02 job on the day shift, select **Overlap · 14:55** in Review, then **Offer to evening**. Select **Evening · 15:05**. In Housekeeping choose **Evening · Floors 02 and 03**, then **Accept** and **Complete**. The work order retains its original deadline.
 
 The local walkthroughs covered towel requests and lamp readback in both rooms, exclusion of a Room 301 job from the Floor 02 queue, and a Floor 02 job accepted and completed by the evening shift. The free-text intake check used the FlowFuse widget events in both rooms and verified the model's quantity, the linked case, the reviewer dispatch, the staff completion, and the updated guest view. A Wi-Fi question produced a journal outcome without creating a case. Live workflows reconstructs its event display when the dashboard container is replaced.
 
@@ -28,7 +30,7 @@ export DEVICE_BACKEND=simulator
 python3 scripts/init-pilot.py
 jq '.rooms |= with_entries(select(.key == "201" or .key == "301"))' \
   config/property.json > "$PILOT_STATE_DIR/property.json"
-jq --rawfile overview dashboard/operations-overview.md \
+jq -L dashboard --rawfile overview dashboard/operations-overview.md \
    --rawfile architecture dashboard/operations-architecture.md \
    --rawfile workspaces dashboard/operations-workspaces.md \
    --rawfile data dashboard/operations-data.md \
