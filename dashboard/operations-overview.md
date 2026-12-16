@@ -10,6 +10,6 @@ Test Rooms **201** and **301** from one browser. The console uses synthetic stay
 | 4. Fulfil it | [Housekeeping](/hotel/housekeeping) → **Day · Floor 02** → **Claim**, then **Complete** | The guest sees **Completed**. Day Floor 03 cannot claim the job. |
 | 5. Change rooms | **Check out**, then **Check in · 301** | Repeat on Floor 03. The previous stay’s controls are revoked. |
 
-[Live activity](/hotel/activity) shows what the harness committed, with a room and operation ID. [Workspaces & tools](/hotel/workspaces) shows what the current guest can access. [System architecture](/hotel/architecture) and [Data & release](/hotel/data) show service placement, responsibilities and persistence.
+[Live workflows](/hotel/activity) shows each request’s latest recorded step, who triggered it, and the underlying event journal. [Build status](/hotel/build) shows which services are running and what still needs development. [Workspaces & tools](/hotel/workspaces) shows what the current guest can access. [System architecture](/hotel/architecture) and [Data & release](/hotel/data) show service placement and persistence.
 
 To test handoff, claim a Floor 02 job in the day shift. In Review select **Overlap · 14:55**, choose **Offer to evening**, then select **Evening · 15:05**. In Housekeeping choose **Evening · Floors 02 and 03**, then **Accept** and **Complete**. The work order keeps its original deadline.

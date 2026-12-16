@@ -3,14 +3,15 @@
 [Open the console](http://127.0.0.1:18795/hotel/overview) on the pilot Mac. This is a stock FlowFuse dashboard on Node-RED. The operations profile adds navigation, Markdown, Mermaid diagrams and live tables using configuration only.
 
 - **Guest, Review, Housekeeping** test Rooms 201 and 301. The console has one active demo stay at a time.
-- **Live activity** shows the latest 40 property events, including linked case and work IDs and device results. Use the table search to find a room or operation ID.
+- **Live workflows** shows the latest stage of each workflow in the 40-event window and the execution journal. Copy a workflow ID into the journal search to follow its tool records, linked work order, or device readback.
+- **Build status** explains which services run this pilot, which components have separate rehearsals, and what still needs to be developed for the first hotel.
 - **System architecture** maps the running containers, the request sequence and the deployment model for larger hotels.
 - **Workspaces & tools** shows the assigned roles and their authority, live guest context, and versioned hotel and room wiki content.
 - **Data & release** maps records to their stores, recovery behavior, and the difference between the simulator, the secure desk API, and device commissioning.
 
-The console is loopback-only and uses synthetic identities. Treat it as a single-tester operator console. The reviewer projection is intentionally visible in Live activity. The secure passkey desk uses a separate API and separate state.
+The console is loopback-only and uses synthetic identities. Treat it as a single-tester operator console. The reviewer projection is intentionally visible in Live workflows. The secure passkey desk uses a separate API and separate state.
 
-The browser walkthrough covered towel requests and lamp readback in both rooms, exclusion of a Room 301 job from the Floor 02 queue, and a Floor 02 job accepted and completed by the evening shift. Live activity retains the events when the dashboard container is replaced.
+The browser walkthrough covered towel requests and lamp readback in both rooms, exclusion of a Room 301 job from the Floor 02 queue, and a Floor 02 job accepted and completed by the evening shift. Live workflows reconstructs its event display when the dashboard container is replaced.
 
 ## Start a clean operations profile
 
@@ -28,6 +29,7 @@ jq --rawfile overview dashboard/operations-overview.md \
    --rawfile architecture dashboard/operations-architecture.md \
    --rawfile workspaces dashboard/operations-workspaces.md \
    --rawfile data dashboard/operations-data.md \
+   --rawfile build dashboard/operations-build.md \
    -f dashboard/operations.jq dashboard/flows.json > "$PILOT_STATE_DIR/flows.json"
 chmod 644 "$PILOT_STATE_DIR/"{flows,property}.json
 for volume in harness-data room-201-data room-301-data; do

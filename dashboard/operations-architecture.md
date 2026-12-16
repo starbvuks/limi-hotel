@@ -6,7 +6,7 @@ flowchart TB
     G["Guest<br/>check in, request, lamp"]
     R["Review<br/>approve, dispatch, handoff"]
     H["Housekeeping<br/>floor and shift work cards"]
-    A["Live activity<br/>reviewer event projection"]
+    A["Live workflows<br/>reviewer event projection"]
   end
   subgraph C["One Docker host · isolated hotel operations project"]
     N["Node-RED + FlowFuse<br/>loopback port 18795<br/>synthetic role selected per request"]
@@ -32,7 +32,7 @@ flowchart TB
   W3 <--> V3
 ```
 
-The harness is the only writer of stay, case, work, and event state. The dashboard reads through HTTP every two seconds. The two room workers poll for durable leases. Architecture links show the design. The Live activity tab shows the actual events recorded by this instance.
+The harness is the only writer of stay, case, work, and event state. The dashboard reads through HTTP every two seconds. The two room workers poll for durable leases. [Live workflows](/hotel/activity) shows the events recorded by this instance.
 
 ## Request lifecycle · from guest input to staff-confirmed completion
 
