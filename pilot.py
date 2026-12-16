@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS observations (room TEXT PRIMARY KEY, data TEXT);
 CREATE TABLE IF NOT EXISTS events (
   seq INTEGER PRIMARY KEY AUTOINCREMENT, stay TEXT, room TEXT, kind TEXT, data TEXT, at REAL
 );
+CREATE INDEX IF NOT EXISTS events_stay_seq ON events(stay, seq);
 CREATE TABLE IF NOT EXISTS request_reviews (
   case_id TEXT PRIMARY KEY REFERENCES cases(id), message TEXT NOT NULL,
   state TEXT NOT NULL, lease TEXT, lease_until REAL, reason TEXT, service TEXT, queue TEXT
@@ -293,6 +294,8 @@ def finish_review(db, case, tool, value):
         if tool:
             argument, _ = agent_review.tool_options(case["tools"][tool])
             selection = {"tool": tool, "argument": argument, "value": value}
+            if tool == agent_review.DISPATCH:
+                trace["service_rule"] = case["services"][value]
             trace.update(state="selected", selected=selection)
             mark(db, "review.tool_selected", {"case": case["id"], **selection}, case["stay"], case["room"])
         else:
@@ -446,6 +449,25 @@ def end_stay(db, stay, room, reason):
     mark(db, "stay.ended", {"reason": reason}, stay, room)
 
 
+def request_history(db, stay):
+    # Link older escalation/cancellation records using their work or case ID.
+    rows = db.execute("""SELECT e.kind,e.at,COALESCE(json_extract(e.data,'$.case'),
+        w.case_id,json_extract(e.data,'$.id')) AS case_id,
+        CASE WHEN e.kind IN ('review.dispatched','review.referred')
+          THEN json_extract(e.data,'$.queue') END AS queue
+        FROM events e LEFT JOIN work w ON e.kind='work.escalated' AND w.id=json_extract(e.data,'$.id')
+        WHERE e.stay=? AND e.kind IN ('review.dispatched','review.referred','review.resolved',
+          'work.claimed','work.completed','work.escalated','work.handoff_requested',
+          'work.handoff_accepted','case.cancelled') ORDER BY e.seq""", (stay,))
+    history = {}
+    for row in rows:
+        event = {"kind": row["kind"], "at": row["at"]}
+        if row["queue"]:
+            event["queue"] = row["queue"]
+        history.setdefault(row["case_id"], []).append(event)
+    return history
+
+
 def status(db, role, stay, query):
     try:
         after = max(0, int(query.get("after", ["0"])[0]))
@@ -473,8 +495,10 @@ def status(db, role, stay, query):
     if role == "guest":
         for event in events:
             event["data"].pop("staff", None)
+        history = request_history(db, stay)
         cases = [dict(case) for case in cases]
         for case in cases:
+            case["history"] = history.get(case["id"], [])
             if case["reviewer_trace"]:
                 case["reviewer_trace"] = json.loads(case["reviewer_trace"])
     return {"cursor": events[-1]["seq"] if events else after, "events": events,

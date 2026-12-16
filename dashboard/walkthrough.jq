@@ -69,7 +69,13 @@ def walkthrough:
         {key:"options", title:"Allowed arguments", type:"text", keyType:"key", align:"start", width:""},
         {key:"pick", title:"Selection", type:"text", keyType:"key", align:"start", width:""}
       ]),
-    message("guide-review-proof"; "guide-review"; 4; "{{ msg.payload?.reviewOutcome || '' }}"),
+    message("guide-review-proof"; "guide-review"; 4; "{{ msg.payload?.reviewBasis || '' }}"),
+    message("guide-history-label"; "guide-review"; 5; "**What happened next**"),
+    (copy("ops-context-table"; "guide-review-history"; "guide-review"; 6) |
+      .showSearch = false | .maxrows = 0 | .columns = [
+        {key:"at", title:"Time (UTC)", type:"text", keyType:"key", align:"start", width:""},
+        {key:"event", title:"Recorded outcome", type:"text", keyType:"key", align:"start", width:""}
+      ]),
     message("guide-staff-state"; "guide-housekeeping"; 1; "{{ msg.payload?.delivery || 'A staff job appears when the reviewer dispatches it.' }}"),
     (button("start201";"guide-claim";"guide-housekeeping";"Claim job";2;6) | .wires = [["guide-claim-gate"]]),
     (button("start201";"guide-complete";"guide-housekeeping";"Mark complete";3;6) | .wires = [["guide-complete-gate"]]),
@@ -92,6 +98,8 @@ def walkthrough:
     state_capture("guide-save-run"; "#:(stay)::guideRun"; "{\"case\":payload.id,\"stay\":sessionId}"),
     change("guide-review-table"; "Show the tools offered for this case";
       [set_value("payload";"msg";"payload.reviewTools")]; ["guide-review-tools"]),
+    change("guide-history-table"; "Show recorded outcomes for this case";
+      [set_value("payload";"msg";"payload.history")]; ["guide-review-history"]),
     change("guide-view"; "Show one request and its next authorized step"; [
       set_value("payload"; "msg"; "(
         $guest := $flowContext(\"guest\",\"stay\");
@@ -111,6 +119,27 @@ def walkthrough:
         $finish := $boolean($staff) and $job.status = \"claimed\" and $not($boolean($job.handoff_to));
         $trace := $case.reviewer_trace;
         $selection := $trace.selected;
+        $referralReasons := {
+          \"unsupported\":\"The reviewer marked the request outside the available services.\",
+          \"needs_clarification\":\"The reviewer marked the request as needing clarification.\",
+          \"requires_human\":\"The reviewer marked the request as needing human judgment.\"
+        };
+        $reviewBasis := $selection.tool = \"dispatch_request\" ?
+          ($trace.service_rule ? \"Routing rule for \" & $selection.value & \": \" & $trace.service_rule :
+            \"The reviewer selected \" & $selection.value & \" from the services available for this room.\") :
+          $selection.tool = \"refer_to_front_desk\" ? $lookup($referralReasons, $selection.value) :
+          $trace.state = \"fallback\" and $referred ? \"The harness referred the request for human review.\" : \"\";
+        $outcomes := {
+          \"review.dispatched\":\"Work order opened\",
+          \"review.referred\":\"Sent to front desk for human review\",
+          \"review.resolved\":\"Front desk closed the case and replied to the guest\",
+          \"work.claimed\":\"Staff claimed the work order\",
+          \"work.escalated\":\"Deadline missed. Escalated to review\",
+          \"work.handoff_requested\":\"Handoff offered to the next shift\",
+          \"work.handoff_accepted\":\"Next shift accepted the handoff\",
+          \"work.completed\":\"Staff marked the work complete. Guest status updated\",
+          \"case.cancelled\":\"Case cancelled when the stay ended\"
+        };
         $reviewSummary := $case.status = \"cancelled\" ? \"Review cancelled at checkout\" :
           $trace.state = \"selected\" ? \"Model picked \" & $selection.tool :
           $trace.state = \"choosing\" ? \"Model is choosing a tool…\" :
@@ -139,14 +168,16 @@ def walkthrough:
            \"tool\":tool, \"options\":argument & \": \" & $join(choices, \", \"),
            \"pick\":tool = $selection.tool ? $selection.argument & \" = \" & $selection.value : \"\"
          }],
-         \"reviewOutcome\":$case.review = \"dispatched\" ? \"Dispatched to \" & $case.review_queue :
-           $referred ? \"With \" & $case.review_queue & \" · \" & $replace($case.review_reason, \"_\", \" \") :
-           $case.review = \"resolved\" ? \"Resolved by the front desk\" : \"\",
+         \"reviewBasis\":$reviewBasis,
+         \"history\":[$case.history.{
+           \"at\":$fromMillis($floor(at * 1000), \"[H01]:[m01]:[s01]\"),
+           \"event\":$lookup($outcomes, kind) & (queue ? \" · \" & queue : \"\")
+         }],
          \"can\":{\"checkin\":$not($exists($flowContext(\"stayId\",\"stay\"))) and $not($exists($flowContext(\"starting\"))),\"checkout\":$exists($flowContext(\"stayId\",\"stay\")),
          \"send\":$exists($guest.stay) and $not($busy) and $not($awaitingReview),\"claim\":$claim,\"complete\":$finish}}
       )"),
       {t:"set",p:"guideView",pt:"flow",to:"payload",tot:"msg"},
       {t:"delete",p:"headers",pt:"msg"}, {t:"delete",p:"body",pt:"msg"}, {t:"delete",p:"filename",pt:"msg"}
-    ]; ["guide-next","guide-agent-proof","guide-review-table","guide-review-proof","guide-staff-state","guide-enable-checkin","guide-enable-checkout",
+    ]; ["guide-next","guide-agent-proof","guide-review-table","guide-review-proof","guide-history-table","guide-staff-state","guide-enable-checkin","guide-enable-checkout",
         "guide-enable-send","guide-enable-claim","guide-enable-complete"])
   ];
