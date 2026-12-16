@@ -2,7 +2,7 @@
 
 The lab uses synthetic stays, staff accounts and devices. Open loopback views on the computer running Docker.
 
-[Founder handoff](founder-review.md) · [London multi-hotel demo](london-demo.md) · [Role contract v1](role-architecture.md) · [Open-source adoption](open-source-adoption.md)
+[Founder handoff](founder-review.md) · [London multi-hotel demo](london-demo.md) · [Role contract v1](role-architecture.md) · [Coding agent handoff](../AGENTS.md) · [Open-source adoption](open-source-adoption.md)
 
 ## Try it
 
