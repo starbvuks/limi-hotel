@@ -2,6 +2,22 @@
 services:
   dashboard:
     profiles: [standalone-desk]
+  postgres: &workspace-db
+    mem_limit: 256m
+    command: [postgres, -c, shared_buffers=32MB, -c, max_connections=40]
+    restart: unless-stopped
+  audit-db: *workspace-db
+  ingress:
+    mem_limit: 96m
+  request-reviewer:
+    init: true
+    mem_limit: 128m
+  audit:
+    init: true
+    mem_limit: 128m
+    restart: unless-stopped
   harness:
+    init: true
+    mem_limit: 256m
     environment:
       HOTEL_WORKSPACE_PROPERTY: ${HOTEL_SECURE_STATION:?Missing property}

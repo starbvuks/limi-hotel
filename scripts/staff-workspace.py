@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compose independent property desks and a loopback-only FlowFuse workspace."""
 import argparse
+from collections import Counter
 import hashlib
 import json
 import os
@@ -68,7 +69,7 @@ def prepare(config, *, render=True):
         "--rawfile", "relay", "dashboard/workspace-relay.js", "-f", "dashboard/identity.jq", "dashboard/flows.json"])
     write(state / "flows.json", json.loads(flow), public=True)
     workspace = dict(image=f"{project}:local", build=str(ROOT / "dashboard"),
-        user="1000:1000", networks=list(networks), ports=[f"127.0.0.1:{config['port']}:1880"],
+        user="1000:1000", mem_limit="384m", networks=list(networks), ports=[f"127.0.0.1:{config['port']}:1880"],
         command=["--settings", "/run/settings.js", "/opt/hotel-dashboard/flows.json"],
         environment={"HOTEL_SECURE_DASHBOARD_PORT": str(config["port"]),
                      "HOTEL_DASHBOARD_REVISION": hashlib.sha256(flow).hexdigest()},
@@ -81,6 +82,35 @@ def prepare(config, *, render=True):
     return state, deployments
 
 
+def check_capacity(count):
+    # Read the Linux engine's headroom. Host RAM is misleading on Docker Desktop.
+    config = subprocess.check_output(["docker", "compose", "-f", "compose.yaml",
+                                      "config", "--format", "json", "postgres"], timeout=30)
+    image = json.loads(config)["services"]["postgres"]["image"]
+    info = subprocess.check_output([
+        "docker", "run", "--rm", "--network=none", "--read-only", "--cap-drop=ALL",
+        "--label", "limi.owner=limi-hotel/workspace-preflight", "--entrypoint", "cat",
+        image, "/proc/meminfo"], text=True, timeout=120)
+    available = int(re.search(r"^MemAvailable:\s+(\d+)", info, re.M)[1]) // 1024
+    # Rehearsal admission budget, including build and dashboard headroom.
+    required = 768 + count * 256
+    print(f"Docker VM has {available} MiB available. Startup needs {required} MiB.", flush=True)
+    if available < required:
+        raise SystemExit("Low Docker memory. Check docker compose ls and docker stats --no-stream. "
+                         "Stop unused rehearsals or increase VM memory before starting this workspace.")
+
+
+def require_services(project, services):
+    rows = subprocess.check_output([
+        "docker", "ps", "--filter", f"label=com.docker.compose.project={project}",
+        "--filter", "status=running", "--format", '{{.Label "com.docker.compose.service"}}'],
+        text=True, timeout=20)
+    missing = Counter(services) - Counter(rows.splitlines())
+    if missing:
+        raise SystemExit(f"{project} missing running containers: {dict(missing)}")
+    print(f"{project}: {len(services)} expected containers running")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["prepare", "up", "check", "stop"])
@@ -88,6 +118,7 @@ def main():
     args = parser.parse_args()
     os.chdir(ROOT)
     os.umask(0o077)
+    os.environ.setdefault("COMPOSE_PARALLEL_LIMIT", "2")
     config = read(args.config)
     state, desks = prepare(config, render=args.action in {"up", "prepare"})
     compose = ["docker", "compose", "-f", str(state / "compose.json")]
@@ -95,6 +126,14 @@ def main():
     if args.action == "prepare":
         print(state)
         return
+    if args.action == "up":
+        check_capacity(len(desks))
+        # Build both images before starting any DB. All desks run the same code.
+        subprocess.run(compose + ["build", "workspace"], check=True)
+        image = state.name + "-security:local"
+        subprocess.run(["docker", "build", "--target", "security", "-t", image, "."], check=True)
+        for desk in desks:
+            desk["HOTEL_WORKSPACE_IMAGE"] = image
     if args.action == "stop":
         subprocess.run(compose + ["stop"], check=True)
     for desk in desks:
@@ -104,8 +143,14 @@ def main():
             cert.write_bytes((Path(desk["PILOT_STATE_DIR"]) / "pki/ingress/ca.pem").read_bytes())
             cert.chmod(0o644)
     if args.action == "up":
-        subprocess.run(compose + ["up", "--build", "--wait", "--wait-timeout", "90", "-d"], check=True)
+        subprocess.run(compose + ["up", "--no-build", "--wait", "--wait-timeout", "90", "-d"], check=True)
     if args.action != "stop":
+        require_services(state.name, ["workspace"])
+        replicas = int(os.environ.get("HOTEL_REVIEWER_REPLICAS") or 1)
+        for desk in desks:
+            require_services(desk["HOTEL_DESK_PROJECT"],
+                             ["postgres", "audit-db", "audit", "harness", "ingress"] +
+                             ["request-reviewer"] * replicas)
         origin = f"http://localhost:{config['port']}"
         for desk in desks:
             raw = subprocess.check_output(["curl", "--noproxy", "*", "-fsS", "--max-time", "8",

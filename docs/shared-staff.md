@@ -42,7 +42,7 @@ The local process launcher ran the UI, TLS relay, property harnesses, independen
 
 A temporary third property accepted that key under a different username and housekeeping profile. Its queue was empty, and a foreign session failed. An isolated routing check covered the overnight opening and closing minutes and a second room outside the service area. BrowserOS displayed the first-run forms, property navigation and walkthrough on the fresh user instance. A human biometric ceremony and the authenticated card interactions still need a manual browser pass.
 
-The generated Compose manifest validated and the two Docker property APIs passed their health and denied-route checks. Docker stalled before the full shared dashboard deployment could be verified. The test containers were stopped. Use the local process launcher for the verified path on this machine.
+The Docker run also passed through the shared FlowFuse HTTP relay and both Caddy ingresses. With software passkeys, one cook claimed two orders for room 201 at separate hotels. The reviewers dispatched both requests. The desk rejected a wrong key, a foreign session, a mismatched property, a competing claim and completion without confirmation. After revocation at A its order returned to the queue, and B’s guest saw delivery confirmed. The audit chains verified with 20 and 18 entries and no pending deliveries. This used a separate rehearsal workspace to keep the user desks fresh.
 
 ## Configure another venue
 
@@ -76,6 +76,17 @@ python3 scripts/staff-workspace.py check
 # When finished
 python3 scripts/staff-workspace.py stop
 ```
+
+### Docker startup and recovery
+
+Run one copy of the venue. The older London, kitchen and identity launchers are independent demonstrations with their own databases and dashboards. Running all of them together previously exhausted the Docker Desktop VM and caused kernel out-of-memory kills. The floorplan and commissioning lab can run separately when capacity allows.
+
+- The launcher checks Linux `MemAvailable` inside Docker before building. The rehearsal budget is 768 MiB plus 256 MiB per property (1,280 MiB for two). This is a startup estimate for one reviewer per property. Leave additional capacity for extra replicas and concurrent workloads.
+- Compose defaults to two concurrent operations. It builds the dashboard and application once each, then starts the properties sequentially and attaches the dashboard last. Each service has a memory limit. Each rehearsal PostgreSQL instance uses 32 MiB shared buffers and a 40-connection limit. These limits need sizing for real traffic.
+- On a low-memory warning, inspect `docker compose ls` and `docker stats --no-stream`. Stop only unused projects after confirming ownership. For another workspace use `python3 scripts/staff-workspace.py stop --config path/to/its-manifest.json`. Keep its volumes and private state together. Avoid pruning Docker or removing volumes.
+- For partial startup, address the reported fault and repeat `up` with the same manifest. The `check` command verifies the expected running services, PostgreSQL-backed health, denied routes and the shared relay to every property. It does not issue paid model requests. Explicitly stopped services stay stopped until started again.
+
+### Alternate local launcher
 
 **Local processes** use PostgreSQL 16, Python 3.13, Node 24, npm, OpenSSL 3, Bash, jq and uv on PATH. Run as a non-root user. This route uses the same FlowFuse UI and property harness. Its pinned TLS relay goes directly to the loopback harnesses, bypassing the Docker Caddy layer. Each property gets separate PostgreSQL processes for operations and audit with private Unix sockets. All processes run under the same OS user. This is a functional rehearsal without container isolation.
 

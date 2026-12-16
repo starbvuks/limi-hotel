@@ -128,7 +128,11 @@ case "${1:-}" in
       export HOTEL_DASHBOARD_REVISION
       HOTEL_DASHBOARD_REVISION=$("$HOTEL_OPENSSL" dgst -sha256 < "$PILOT_STATE_DIR/flows.json")
     fi
-    docker build --target security --tag "$SECURITY_IMAGE" .
+    if [[ -n ${HOTEL_WORKSPACE_SUBNET:-} && -n ${HOTEL_WORKSPACE_IMAGE:-} ]]; then
+      export SECURITY_IMAGE="$HOTEL_WORKSPACE_IMAGE"
+    else
+      docker build --target security --tag "$SECURITY_IMAGE" .
+    fi
     "${compose[@]}" up -d --wait --wait-timeout 90 --no-build --pull missing
     bash scripts/desk-release.sh check
     if [[ ${HOTEL_NAMED_IDENTITY:-0} == 1 ]]; then

@@ -1,6 +1,10 @@
 # LIMI Hotel coding agent handoff
 
-## Set up the local walkthrough
+## Set up the shared staff workspace
+
+For one named person working at multiple hotels, use the [shared staff walkthrough](docs/shared-staff.md). Check `docker compose ls` first. If the matching workspace exists, run `python3 scripts/staff-workspace.py check` and use the existing desks when healthy. For a new workspace set `HOTEL_OPENAI_KEY_FILE` to the protected file path and run `python3 scripts/staff-workspace.py up`. This starts the two properties, their reviewers and one shared dashboard. Keep other rehearsals off unless specifically needed. Use `python3 scripts/staff-workspace.py stop` to park the workspace without removing volumes.
+
+## Alternate London walkthrough with separate stations
 
 Read the [README](README.md) and the [London walkthrough](docs/london-demo.md) first. Start from the repository root. Check that Docker is running and that Compose, Python 3, `jq`, and `curl` are available. The operator supplies an OpenAI API project key with access to `gpt-4.1-mini` in a protected file outside the checkout. Use its absolute path in `HOTEL_OPENAI_KEY_FILE`. Keep key contents out of the conversation, commands, logs and Git.
 
@@ -30,4 +34,4 @@ The local walkthrough uses synthetic stays, simulator grants and devices, Postgr
 
 ## Copy this prompt into a coding agent
 
-> Read `AGENTS.md` and the linked README, London walkthrough and role architecture. Set up the two London demo stations on this machine using the checked-in scripts and my local OpenAI key file. Verify a guest request reaches the right kitchen queue, show how I can claim and complete it, and verify a simulated room-light action. Give me the dashboard URLs, the exact commands used, and any missing prerequisites. For site planning, use the first-property checklist and call out which integrations are still simulated. Keep setup local and use synthetic stays.
+> Read `AGENTS.md`, the README, shared staff walkthrough and role architecture. Use the shared Docker workspace with my local OpenAI key file. Verify both property desks, then show how one cook can claim both orders, lose access to one hotel and complete the other order. Keep the separate room-light simulator available if already running. Give me the dashboard URLs, the exact commands used, and any missing prerequisites. For site planning, use the first-property checklist and call out which integrations are still simulated. Keep setup local and use synthetic stays.

@@ -6,6 +6,8 @@ Start with the [founder handoff](docs/founder-review.md), [architecture and firs
 
 ## Try one cook across two hotels
 
+Start the two-hotel Docker workspace with `python3 scripts/staff-workspace.py up` after configuring the reviewer key as described below. Open [Hotel A](http://localhost:18871/hotel/guest?property=london-demo-hotel-a) and [Hotel B](http://localhost:18871/hotel/guest?property=london-demo-hotel-b) in separate tabs. This single command launches both desks and the shared dashboard. Skip the older London and standalone identity launchers when using this workspace.
+
 Use the [shared staff walkthrough](docs/shared-staff.md) to link a named staff passkey to independent properties, receive both room 201 orders, revoke one grant and confirm delivery at the other. This is the named alternative to the older shared kitchen rehearsal below.
 
 ## Run the London walkthrough
