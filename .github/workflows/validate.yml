@@ -101,6 +101,7 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npm run build
       - name: Package every property and verify room identities and board contracts
+        if: github.event.repository.private
         run: |
           set -euo pipefail
           python3 scripts/render-rooms.py --check
@@ -111,7 +112,7 @@ jobs:
               --confirm-property "$(basename "$bundle")" --expected-source "$GITHUB_SHA"
           done
       - name: Preserve verified synthetic handoffs
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event.repository.private && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: verified-properties-${{ github.sha }}

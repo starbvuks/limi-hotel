@@ -238,6 +238,8 @@ def main():
     parser.add_argument("--repos-only", action="store_true",
                         help="Bootstrap private repos separately from Projects authorization.")
     args = parser.parse_args()
+    if args.repos_only and not args.personal:
+        parser.error("--repos-only requires --personal")
     if not OWNER_RE.fullmatch(args.owner):
         raise SystemExit("GitHub owner is invalid.")
     manifest = PREPARE.validate_handoff(args.handoff)

@@ -31,7 +31,7 @@ jobs:
     if: >-
       github.event.repository.private ||
       (github.repository == 'starbvuks/limi-hotel' && github.ref == 'refs/heads/main' &&
-       !inputs.publish)
+       inputs.property_id == 'pilot-hotel' && !inputs.publish)
     runs-on: ubuntu-24.04
     permissions:
       contents: read

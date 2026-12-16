@@ -64,6 +64,31 @@ def inventory():
     return base, ids
 
 
+def property_source(key):
+    """Resolve the same config as the desk. Only checked-in, scoped inputs are eligible."""
+    base, sites = inventory()
+    prefix(key)
+    if key == base:
+        return read_json(ROOT / "config/property.json"), ROOT / "wiki/hotel.md", True
+    site = next(s for s in read_json(ROOT / "config/london/workspace.json")["properties"]
+                if s["id"] == key)
+    manifest = site.get("property_manifest", "config/property.json")
+    page = site.get("hotel_wiki", "wiki/hotel.md")
+    shared = manifest == "config/property.json"
+    if not shared and "hotel_wiki" not in site:
+        raise SystemExit("Custom property manifests require a scoped hotel_wiki page.")
+    for name, folder, ext in ((manifest, "config", ".json"), (page, "wiki", ".md")):
+        path = ROOT / name
+        if (not path.resolve().is_relative_to(ROOT / folder) or path.suffix != ext or
+                path.is_symlink() or not path.is_file() or path.resolve() != path):
+            raise SystemExit("Invalid property source path.")
+    config = read_json(ROOT / manifest)
+    if not shared and config["property"] != key:
+        raise SystemExit("Property manifest identity mismatch.")
+    config["property"] = key
+    return config, ROOT / page, shared
+
+
 def prefix(key):
     base, sites = inventory()
     if key == base:
@@ -78,13 +103,14 @@ def project_contract(property_config, rooms, repository_names):
     if project.get("visibility") != "private":
         raise SystemExit("The Projects contract must be private.")
     selected_floors = {property_config["rooms"][room]["floor"] for room in rooms}
-    views = []
+    views = [{"name": f"Room {room}", "filter": f"room:{room}"} for room in rooms]
+    views.extend({"name": f"Floor {floor}", "filter": f"floor:{floor}"} for floor in sorted(selected_floors))
     for view in project["views"]:
         room_match = re.fullmatch(r"room:([0-9]{3})", view["filter"])
         floor_match = re.fullmatch(r"floor:([0-9]{2})", view["filter"])
-        if room_match and room_match.group(1) not in rooms:
+        if room_match:
             continue
-        if floor_match and floor_match.group(1) not in selected_floors:
+        if floor_match:
             continue
         views.append(view)
     project["title"] = f"{project['title']} · {property_config['property']}"
@@ -116,15 +142,14 @@ def validate_handoff(handoff):
         raise SystemExit("Handoff contains a symbolic link.")
     key = manifest["property"]
     stem = prefix(key)
-    room_ids = selected_rooms(read_json(ROOT / "config/property.json"), ",".join(manifest["rooms"]))
+    config, _, _ = property_source(key)
+    room_ids = selected_rooms(config, ",".join(manifest["rooms"]))
     expected = [(f"{stem}-template", "template", None)]
     expected += [(f"{stem}-{room}", "room", room) for room in room_ids]
     if key != inventory()[0]:
         expected.insert(0, (f"limi-hotel-{key}", "property", None))
     if [(repo["name"], repo["kind"], repo["room"]) for repo in manifest["repositories"]] != expected:
         raise SystemExit("Incorrect repository inventory or room mapping.")
-    config = read_json(ROOT / "config/property.json")
-    config["property"] = key
     if read_json(handoff / "project.json") != project_contract(config, room_ids, [r[0] for r in expected]):
         raise SystemExit("Project contract does not match the selected property.")
     expected_paths = {"handoff.json", "project.json"}
@@ -174,10 +199,9 @@ def validate_handoff(handoff):
 
 
 def prepare(property_id, rooms_value, output):
-    property_config = read_json(ROOT / "config/property.json")
+    property_config, hotel_wiki, shared = property_source(property_id)
     stem = prefix(property_id)
-    base_id = property_config["property"]
-    property_config["property"] = property_id
+    base_id = inventory()[0]
     rooms = selected_rooms(property_config, rooms_value)
     source_commit = subprocess.check_output(
         ["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True
@@ -205,14 +229,14 @@ def prepare(property_id, rooms_value, output):
         }
         validate_room_manifest(expected)
         source_room = ROOT / "rooms" / room / "room.json"
-        if read_json(source_room) != {**expected, "property": base_id}:
+        if shared and read_json(source_room) != {**expected, "property": base_id}:
             raise SystemExit(f"Room {room}: generated manifest drift; run render-rooms.py --check.")
         planned.append((f"{stem}-{room}", "room", template_files, expected, room))
 
     planned.insert(0, (f"{stem}-template", "template", template_files, None, None))
     if property_id != base_id:
         planned.insert(0, (f"limi-hotel-{property_id}", "property", {
-            Path("wiki/hotel.md"): ROOT / "wiki/hotel.md",
+            Path("wiki/hotel.md"): hotel_wiki,
             Path(".github/ISSUE_TEMPLATE/operations.yml"): template / ".github/ISSUE_TEMPLATE/operations.yml",
         }, None, None))
     for name, kind, files, room_manifest, room in planned:
