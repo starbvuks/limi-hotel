@@ -8,7 +8,7 @@ The lab uses synthetic stays, staff accounts and devices. Open loopback views on
 
 | View | What to try |
 | --- | --- |
-| [Roles & handoffs](http://127.0.0.1:18811/hotel/roles) · [Live workflows](http://127.0.0.1:18811/hotel/activity) | After starting the London demo, trace a case from intake to review, staff and completion. |
+| [Hotel A](http://127.0.0.1:18821/hotel/guest) · [Hotel B](http://127.0.0.1:18822/hotel/guest) | Start both [secure London stations](london-demo.md) and trace a case through automatic review and a property-specific kitchen queue. |
 | [Guest](http://127.0.0.1:18782/hotel/guest) · [Review](http://127.0.0.1:18782/hotel/review) · [Housekeeping](http://127.0.0.1:18782/hotel/housekeeping) | Request towels, dispatch, claim, complete and verify the Room 201 lamp through the room gateway. [First-property walkthrough](first-property.md) |
 | [Two-floor Guest](http://127.0.0.1:18780/hotel/guest) · [Review](http://127.0.0.1:18780/hotel/review) · [Housekeeping](http://127.0.0.1:18780/hotel/housekeeping) | Try floor-scoped staff assignment, shift handoff and room worker recovery. [Shift rehearsal](shift-rehearsal.md) |
 | [Hotel operations console](http://127.0.0.1:18795/hotel/overview) | Run the two rooms and follow live events, workspace scope, architecture, and storage from the same sidebar. [Operations console guide](operations-console.md) |

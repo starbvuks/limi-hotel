@@ -44,14 +44,15 @@ ROUTES = {
     "/v1/telemetry/correction": "staff.correction", "/v1/rehearsal/clock": "clock.change",
 }
 DYNAMIC = {"approve", "claim", "complete", "handoff", "accept"}
+INTERNAL = {"review.claim", "review.finish"}
 
 
 def canonical(data):
     return json.dumps(data, sort_keys=True, separators=(",", ":"))
 
 
-def record(db, method, path, status, role=None, actor=None):
-    operation = ROUTES.get(path)
+def record(db, method, path, status, role=None, actor=None, operation=None):
+    operation = operation or ROUTES.get(path)
     parts = path.split("/")
     if operation is None and len(parts) == 5 and parts[1:3] in (["v1", "cases"], ["v1", "work"]):
         if parts[4] in DYNAMIC:
@@ -136,7 +137,7 @@ class Collector(BaseHTTPRequestHandler):
                     or (item["actor_ref"] is not None and not re.fullmatch("[0-9a-f]{24}", item["actor_ref"]))
                     or type(item["status"]) is not int or type(item["at"]) is not int
                     or item["role"] not in {"operator", "staff", "reviewer", "guest", "room", "gateway", "registrar", "unknown"}
-                    or item["operation"] not in {*ROUTES.values(), "access", *("workflow." + n for n in DYNAMIC)}):
+                    or item["operation"] not in {*ROUTES.values(), *INTERNAL, "access", *("workflow." + n for n in DYNAMIC)}):
                     raise ValueError("invalid event")
                 with database.connect() as db, db.transaction():
                     status = 204 if append(db, KEY.read_bytes(), item) else 409

@@ -1,23 +1,16 @@
 """Local commissioning checks with disposable software passkeys and synthetic stays."""
 import fcntl
-import hashlib
 import json
 import os
 from pathlib import Path
-import secrets
 import subprocess
 from time import monotonic, sleep
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import HTTPSHandler, ProxyHandler, Request, build_opener
 
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.asymmetric import ec
-from fido2.cose import ES256
-from fido2.utils import websafe_encode
-from fido2.webauthn import Aaguid, AttestationObject, AttestedCredentialData, AuthenticatorData, CollectedClientData
-
 from security.transport import client_opener
+from security.software_passkey import SoftwarePasskey
 
 STATE = Path(os.environ["PILOT_STATE_DIR"])
 ORIGIN = "https://localhost:" + os.environ["PILOT_PORT"]
@@ -25,7 +18,6 @@ CLIENT = client_opener(STATE / "pki/registrar", certificate=False)
 REGISTRAR = client_opener(STATE / "pki/registrar")
 ROOM_WORKER = client_opener(STATE / "pki/room-201")
 GATEWAY = client_opener(STATE / "pki/device-gateway")
-RP_HASH = hashlib.sha256(b"localhost").digest()
 
 
 def require(condition, message):
@@ -50,35 +42,11 @@ def call(path, body=None, *, token=None, opener=CLIENT, status=200, reason=None)
     return result
 
 
-class SoftwarePasskey:
-    def __init__(self):
-        self.key = ec.generate_private_key(ec.SECP256R1())
-        self.id = secrets.token_bytes(24)
-
-    def answer(self, options, purpose, *, origin=ORIGIN, uv=True):
-        challenge = options["publicKey"]["challenge"]
-        flags = AuthenticatorData.FLAG.UP
-        if uv:
-            flags |= AuthenticatorData.FLAG.UV
-        if purpose == "enroll":
-            client = CollectedClientData.create(CollectedClientData.TYPE.CREATE, challenge, origin)
-            credential = AttestedCredentialData.create(Aaguid.NONE, self.id, ES256.from_cryptography_key(self.key.public_key()))
-            data = AuthenticatorData.create(RP_HASH, flags | AuthenticatorData.FLAG.AT, 0, credential_data=credential)
-            response = {"attestationObject": websafe_encode(AttestationObject.create("none", data, {}))}
-        else:
-            client = CollectedClientData.create(CollectedClientData.TYPE.GET, challenge, origin)
-            data = AuthenticatorData.create(RP_HASH, flags, 1)
-            signature = self.key.sign(data + client.hash, ec.ECDSA(hashes.SHA256()))
-            response = {"authenticatorData": websafe_encode(data), "signature": websafe_encode(signature)}
-        response["clientDataJSON"] = websafe_encode(client)
-        return {"id": websafe_encode(self.id), "rawId": websafe_encode(self.id), "type": "public-key", "response": response}
-
-
 def attempt(actor, key, purpose, **flags):
     opener = REGISTRAR if purpose == "enroll" else CLIENT
     started = call(f"/v1/security/{purpose}/begin", {"actor": actor}, opener=opener)
     return {"actor": actor, "challenge_id": started["challenge_id"],
-            "credential": key.answer(started["options"], purpose, **flags)}
+            "credential": key.answer(started["options"], purpose, **({"origin": ORIGIN} | flags))}
 
 
 def enroll(actor):

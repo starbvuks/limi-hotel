@@ -4,6 +4,7 @@ import hmac
 import json
 import logging
 import os
+import re
 from pathlib import Path
 import secrets
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -32,7 +33,7 @@ SENSOR_NAMES = tuple(DEVICE_SENSORS) if COMMISSIONING else ("temperature", "door
 WORKSPACES = json.loads((ROOT / "config/workspaces.json").read_text())["workspaces"]
 IDENTITY = Path(os.getenv("PILOT_IDENTITY", "/run/pilot/identity.json"))
 WORK_DEADLINE = int(os.getenv("PILOT_WORK_DEADLINE_SECONDS", PROPERTY["escalate_after_seconds"]))
-AUTO_REVIEW = not SECURE and os.getenv("PILOT_AUTO_REVIEW") == "1"
+AUTO_REVIEW = os.getenv("PILOT_AUTO_REVIEW") == "1"
 ROUTING = json.loads(Path(os.getenv("PILOT_REQUEST_ROUTING_FILE", ROOT / "config/request-routing.json")).read_text())
 REVIEW_TOOLS = WORKSPACES["reviewer_agent"]["tools"]
 LEGACY_REQUEST = TOOLS["tools"]["case.submit"]["legacy_fields"]
@@ -189,6 +190,22 @@ def run_workflows():
                 db.close()
 
 
+def shift_windows(entry):
+    if "shifts" in entry:
+        return entry["shifts"]
+    return [{"starts": entry["starts"], "ends": entry["ends"]}]
+
+
+def on_shift(entry, minute):
+    for window in shift_windows(entry):
+        start, end = window["starts"], window["ends"]
+        if start < end and start <= minute < end:
+            return True
+        if start > end and (minute >= start or minute < end):
+            return True
+    return False
+
+
 def roster(db):
     phase = one(db, "SELECT phase FROM property_clock WHERE id=1")["phase"]
     minute = PROPERTY["rehearsal_clock"][phase]
@@ -196,7 +213,7 @@ def roster(db):
         "phase": phase,
         "clock": f"{minute // 60:02d}:{minute % 60:02d}",
         "staff": {
-            actor: {**entry, "active": entry["starts"] <= minute < entry["ends"]}
+            actor: {**entry, "active": on_shift(entry, minute)}
             for actor, entry in PROPERTY["staff"].items()
         },
     }
@@ -221,12 +238,12 @@ def approve_case(db, case):
 
 
 def services_for(room):
-    floor = PROPERTY["rooms"][room]["floor"]
-    return {name: route for name, route in ROUTING["services"].items() if floor in route["queues"]}
+    return {name: route for name, route in ROUTING["services"].items() if queue_for(room, route)}
 
 
 def queue_for(room, route):
-    return route["queues"][PROPERTY["rooms"][room]["floor"]]
+    floor = PROPERTY["rooms"][room]["floor"]
+    return route.get("room_queues", {}).get(room, route["queues"].get(floor))
 
 
 def dispatch_review(db, case, service, route, source):
@@ -268,7 +285,7 @@ def claim_review(db):
         issue = None
         if agent_review.REFER not in REVIEW_TOOLS:
             issue = "tool_not_allowed"
-        elif not agent_review.enabled():
+        elif not SECURE and not agent_review.enabled():
             issue = "model_unavailable"
         tools = {} if issue else agent_review.review_tools(services)
         offered = []
@@ -293,7 +310,7 @@ def finish_review(db, case, tool, value):
               AND c.status='received' AND s.active=1 AND s.expires>%s""",
                              (case["id"], case["lease"], time(), time())).fetchone()
         if current is None:
-            return
+            return False
         trace = case["trace"]
         if tool:
             argument, _ = agent_review.tool_options(case["tools"][tool])
@@ -309,7 +326,7 @@ def finish_review(db, case, tool, value):
             route = services_for(case["room"]).get(value)
             if route and tool in REVIEW_TOOLS:
                 dispatch_review(db, case, value, route, tool)
-                return
+                return True
             value = "tool_not_allowed"
         queue = ROUTING["review_queue"]
         db.execute("""UPDATE request_reviews SET state='front_desk', queue=%s, reason=%s,
@@ -317,6 +334,7 @@ def finish_review(db, case, tool, value):
         mark(db, "review.referred", {"case": case["id"], "queue": queue, "reason": value,
                                      "tool": tool if tool == agent_review.REFER else None},
              case["stay"], case["room"])
+        return True
 
 
 def run_reviewer():
@@ -550,6 +568,38 @@ def room_observations(db, room, names):
 def dispatch(db, method, path, query, body, header, peer=None, audit_actor=None):
     if method == "GET" and path == "/health":
         return {"ok": db.execute("SELECT 1 AS ready").fetchone()["ready"] == 1}
+    if path.startswith("/internal/review/"):
+        need(SECURE and AUTO_REVIEW and method == "POST" and peer == "request-reviewer",
+             403, "reviewer_certificate_required")
+        audit_actor.update(role="reviewer", actor=peer)
+        if path == "/internal/review/claim":
+            case = claim_review(db)
+            if case is None:
+                return {}
+            audit_actor["operation"] = "review.claim"
+            return {key: case[key] for key in ("id", "lease", "message", "services", "tools", "trace")}
+        need(path == "/internal/review/finish", 404, "unknown_review_operation")
+        need(all(isinstance(body.get(key), str) for key in ("id", "lease", "value")),
+             400, "invalid_review_result")
+        case = one(db, """SELECT c.*, t.details FROM cases c JOIN review_trace t ON t.case_id=c.id
+                          JOIN request_reviews r ON r.case_id=c.id WHERE c.id=%s AND r.lease=%s""",
+                   body["id"], body["lease"])
+        trace = json.loads(case["details"])
+        offered = {entry["tool"]: entry["choices"] for entry in trace["offered"]}
+        tool, value = body.get("tool"), body["value"]
+        need(tool is None or (isinstance(tool, str) and value in offered.get(tool, [])),
+             400, "invalid_review_result")
+        need(tool is not None or value in agent_review.FAILURES or value == trace["issue"],
+             400, "invalid_review_result")
+        services = {key: route["description"] for key, route in services_for(case["room"]).items()}
+        if tool == agent_review.DISPATCH:
+            need(value in services, 409, "service_unavailable")
+        tools = agent_review.review_tools(services)
+        applied = finish_review(db, {**dict(case), "lease": body["lease"], "trace": trace,
+                                    "services": services, "tools": tools}, tool, value)
+        need(applied, 409, "review_lease_inactive")
+        audit_actor["operation"] = "review.finish"
+        return {"ok": True}
     if method == "POST" and path == "/v1/join":
         code = body.get("code")
         need(isinstance(code, str) and 0 < len(code) <= 100, 400, "invite_required")
@@ -848,6 +898,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def handle_workflow(self, db, path, body, peer, audit_actor):
         code = 200
+        if peer == "request-reviewer":
+            need(path.path in ("/internal/review/claim", "/internal/review/finish"),
+                 403, "reviewer_scope_denied")
         with db.transaction():
             if self.command == "POST":
                 database.lock_workflow(db)
@@ -871,7 +924,46 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+def validate_topology():
+    floors = PROPERTY["floors"]
+    if not PROPERTY["property"] or not floors or not PROPERTY["rooms"]:
+        raise ValueError("Property, floor and room identifiers are required")
+    for room, entry in PROPERTY["rooms"].items():
+        if not room or entry["floor"] not in floors or not entry["area"]:
+            raise ValueError(f"Room {room!r} requires a known floor and an area")
+    for actor, entry in PROPERTY["staff"].items():
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", actor) or actor in ("operator", "reviewer"):
+            raise ValueError(f"Invalid staff identifier {actor!r}")
+        if not entry["floors"] or set(entry["floors"]) - floors.keys():
+            raise ValueError(f"Staff {actor!r} requires known floor assignments")
+        windows = shift_windows(entry)
+        if not windows or any(not (
+            type(window["starts"]) is int and 0 <= window["starts"] < 1440
+            and type(window["ends"]) is int and 0 <= window["ends"] <= 1440
+            and window["starts"] != window["ends"]
+        ) for window in windows):
+            raise ValueError(f"Staff {actor!r} requires valid shift windows")
+    if not ROUTING["review_queue"].strip():
+        raise ValueError("A front-desk queue is required")
+    for service, route in ROUTING["services"].items():
+        room_queues = route.get("room_queues", {})
+        if not route["description"].strip() or not (route["queues"] or room_queues) or not route["staff"]:
+            raise ValueError(f"Incomplete request routing service {service!r}")
+        if set(route["queues"]) - floors.keys() or set(route["staff"]) - PROPERTY["staff"].keys():
+            raise ValueError(f"Unknown floor or staff in request routing service {service!r}")
+        if set(room_queues) - PROPERTY["rooms"].keys():
+            raise ValueError(f"Unknown room in request routing service {service!r}")
+        queues = list(route["queues"].items()) + [
+            (PROPERTY["rooms"][room]["floor"], queue) for room, queue in room_queues.items()
+        ]
+        for floor, queue in queues:
+            if not queue.strip() or not any(floor in PROPERTY["staff"][actor]["floors"] for actor in route["staff"]):
+                raise ValueError(f"Service {service!r} requires a queue and staff for floor {floor!r}")
+
+
 def main():
+    if AUTO_REVIEW or SECURE:
+        validate_topology()
     with connect() as db, db.transaction():
         database.lock_workflow(db)
         db.execute(SCHEMA)
@@ -880,12 +972,7 @@ def main():
             db.execute(staff_identity.SCHEMA)
             db.execute(audit.OUTBOX)
     Thread(target=run_workflows, daemon=True).start()
-    if AUTO_REVIEW:
-        for service, route in ROUTING["services"].items():
-            if not route["description"].strip() or not route["queues"] or not route["staff"]:
-                raise ValueError(f"Incomplete request routing service {service!r}")
-            if set(route["queues"]) - PROPERTY["floors"].keys() or set(route["staff"]) - PROPERTY["staff"].keys():
-                raise ValueError(f"Unknown floor or staff in request routing service {service!r}")
+    if AUTO_REVIEW and not SECURE:
         Thread(target=run_reviewer, daemon=True).start()
     server_class = TLSServer if SECURE else ThreadingHTTPServer
     address = os.getenv("PILOT_BIND", "127.0.0.1"), int(os.getenv("PILOT_LISTEN_PORT", "8777"))

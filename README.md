@@ -12,13 +12,13 @@ Clone the repository. Use macOS with Docker Desktop or Linux with Docker Engine 
 git clone https://github.com/starbvuks/limi-hotel.git
 cd limi-hotel
 export HOTEL_OPENAI_KEY_FILE="/absolute/path/to/your/openai-key-file"
-bash scripts/london-demo.sh a
-bash scripts/london-demo.sh b
+HOTEL_SECURE_STATION=a bash scripts/secure-desk.sh up
+HOTEL_SECURE_STATION=b bash scripts/secure-desk.sh up
 ```
 
-Open Hotel A's [Walkthrough](http://127.0.0.1:18811/hotel/overview), [Roles & handoffs](http://127.0.0.1:18811/hotel/roles), and [Live workflows](http://127.0.0.1:18811/hotel/activity). Hotel B runs on port 18812. Ask for one fruit plate in A or still water in B, observe the reviewer, then claim and complete from the kitchen queue. The [London demo guide](docs/london-demo.md) covers property isolation and setup.
+Open [Hotel A Guest](http://127.0.0.1:18821/hotel/guest) and [Hotel B Guest](http://127.0.0.1:18822/hotel/guest). Each hotel has three rooms across two floors and its own kitchen queue. Ask for one fruit plate in A or still water in B. Watch the automatic reviewer in **Live workflows**, then claim and complete the order in **Staff & Kitchen**. The [London demo guide](docs/london-demo.md) covers property isolation, topology and setup.
 
-Run `bash scripts/london-demo.sh a stop` and `bash scripts/london-demo.sh b stop` to stop the stations and keep the local rehearsal history. The walkthrough runs on the same computer as Docker. Its demo grants, simulated devices and synthetic stays are for local use.
+Run `HOTEL_SECURE_STATION=a bash scripts/secure-desk.sh stop` and repeat with `b` to stop the stations and keep the rehearsal history. The stock FlowFuse dashboard is local and uses synthetic stays and test staff identities. The device profile is separate.
 
 ## Two-floor shift rehearsal
 

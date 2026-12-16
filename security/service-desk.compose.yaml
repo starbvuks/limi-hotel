@@ -21,6 +21,7 @@ services:
     environment:
       PILOT_BIND: 0.0.0.0
       PILOT_COMMISSIONING: "0"
+      HOTEL_DESK_CONFIG_REVISION: ${HOTEL_DESK_CONFIG_REVISION:-local}
       HOTEL_DB_HOST: postgres
       HOTEL_DB_PASSWORD_FILE: /run/hotel-db-password
     user: "${HOTEL_DESK_RUNTIME_USER:-0:0}"
@@ -31,6 +32,7 @@ services:
     volumes:
       - ${HOTEL_DESK_CONFIG_DIR:?Set the approved desk configuration}/property.json:/app/config/property.json:ro
       - ${HOTEL_DESK_CONFIG_DIR:?Set the approved desk configuration}/workspaces.json:/app/config/workspaces.json:ro
+      - ${HOTEL_DESK_CONFIG_DIR:?Set the approved desk configuration}/routing.json:/app/config/request-routing.json:ro
     labels:
       limi.owner: limi-hotel/limi-hotel-secure-desk
     healthcheck:

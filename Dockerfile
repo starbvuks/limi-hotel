@@ -14,5 +14,7 @@ FROM pilot AS security
 COPY security/requirements.txt /tmp/security-requirements.txt
 RUN pip install --no-cache-dir --only-binary=:all: --require-hashes -r /tmp/security-requirements.txt
 COPY security/identity.py security/audit.py security/bifrost.py /app/security/
+COPY security/reviewer.py /app/security/
+COPY security/demo_session.py security/software_passkey.py /app/security/
 
 FROM pilot AS default

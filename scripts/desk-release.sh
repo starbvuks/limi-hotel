@@ -7,7 +7,16 @@ case "${1:-}" in
   configure)
     : "${HOTEL_DESK_CONFIG_DIR:?Set the approved desk configuration directory}"
     mkdir -p "$HOTEL_DESK_CONFIG_DIR"
-    jq '.rooms |= {"201": ."201", "301": ."301"}' config/property.json > "$HOTEL_DESK_CONFIG_DIR/property.json"
+    if [[ -n ${HOTEL_PROPERTY_MANIFEST:-} && -n ${HOTEL_ROUTING_MANIFEST:-} ]]; then
+      jq -e . "$HOTEL_PROPERTY_MANIFEST" > "$HOTEL_DESK_CONFIG_DIR/property.json"
+      jq -e . "$HOTEL_ROUTING_MANIFEST" > "$HOTEL_DESK_CONFIG_DIR/routing.json"
+    elif [[ -n ${HOTEL_PROPERTY_MANIFEST:-}${HOTEL_ROUTING_MANIFEST:-} ]]; then
+      echo 'Provide both property and routing manifests.' >&2
+      exit 1
+    else
+      jq '.rooms |= {"201": ."201", "301": ."301"}' config/property.json > "$HOTEL_DESK_CONFIG_DIR/property.json"
+      cp config/request-routing.json "$HOTEL_DESK_CONFIG_DIR/routing.json"
+    fi
     jq 'del(.workspaces.room) | .workspaces.guest.tools -= ["room.light.set"] | .channel_mapping.native_chat = "typed case.submit"' \
       config/workspaces.json > "$HOTEL_DESK_CONFIG_DIR/workspaces.json"
     cp security/service-desk.Caddyfile "$HOTEL_DESK_CONFIG_DIR/service-desk.Caddyfile"

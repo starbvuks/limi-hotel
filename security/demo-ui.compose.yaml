@@ -1,0 +1,52 @@
+# Synthetic operator/staff sessions for a single tester per local dashboard.
+services:
+  demo-session:
+    image: ${SECURITY_IMAGE:?Set the verified desk image}
+    command: [python, -m, security.demo_session]
+    user: "${HOTEL_DESK_RUNTIME_USER:-0:0}"
+    environment:
+      HOTEL_ORIGIN: https://localhost:${PILOT_PORT}
+      HOTEL_CERT_REVISION: ${HOTEL_CERT_REVISION:-unprepared}
+      HOTEL_DESK_CONFIG_REVISION: ${HOTEL_DESK_CONFIG_REVISION:-local}
+    volumes:
+      - ${PILOT_STATE_DIR}/pki/registrar:/run/hotel-tls:ro
+      - ${HOTEL_DESK_CONFIG_DIR}/property.json:/app/config/property.json:ro
+      - ${PILOT_STATE_DIR}/demo-sessions:/run/demo-sessions
+    networks: [api]
+    depends_on:
+      harness:
+        condition: service_healthy
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    labels: {limi.owner: limi-hotel/secure-demo-ui}
+    healthcheck:
+      test: [CMD, python, -c, "from pathlib import Path; import time; assert time.time() - Path('/run/demo-sessions/operator.token').stat().st_mtime < 120"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+  dashboard:
+    image: ${HOTEL_DESK_PROJECT:?Set the property project}-dashboard:local
+    build: ../dashboard
+    user: "${HOTEL_DESK_RUNTIME_USER:-0:0}"
+    environment:
+      NODE_EXTRA_CA_CERTS: /run/demo-ca.pem
+      HOTEL_DASHBOARD_REVISION: ${HOTEL_DASHBOARD_REVISION:-local}
+    volumes:
+      - ${PILOT_STATE_DIR}/pki/ingress/ca.pem:/run/demo-ca.pem:ro
+      - ${PILOT_STATE_DIR}/demo-sessions:/run/pilot:ro
+      - ${PILOT_STATE_DIR}/flows.json:/opt/hotel-dashboard/flows.json:ro
+      - ${PILOT_STATE_DIR}/dashboard-data:/data
+    ports:
+      - 127.0.0.1:${HOTEL_SECURE_DASHBOARD_PORT:?Set a local dashboard port}:1880
+    networks: [ingress]
+    depends_on:
+      ingress:
+        condition: service_started
+      demo-session:
+        condition: service_healthy
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    labels: {limi.owner: limi-hotel/secure-demo-ui}

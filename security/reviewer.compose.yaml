@@ -1,0 +1,41 @@
+# Per-property reviewer. The harness stays off the egress network.
+services:
+  harness:
+    environment:
+      PILOT_AUTO_REVIEW: "1"
+      PILOT_AGENT_MODEL: ${PILOT_AGENT_MODEL:-gpt-4.1-mini}
+    networks: [review]
+  request-reviewer:
+    image: ${SECURITY_IMAGE:?Set the verified desk image}
+    command: [python, -m, security.reviewer]
+    user: "${HOTEL_DESK_RUNTIME_USER:-0:0}"
+    environment:
+      OPENAI_API_KEY_FILE: /run/hotel-openai-key
+      PILOT_AGENT_MODEL: ${PILOT_AGENT_MODEL:-gpt-4.1-mini}
+      HOTEL_CERT_REVISION: ${HOTEL_CERT_REVISION:-unprepared}
+    networks: [review, reviewer-egress]
+    volumes:
+      - ${PILOT_STATE_DIR}/pki/request-reviewer:/run/hotel-tls:ro
+      - type: bind
+        source: ${HOTEL_REVIEWER_KEY_FILE:?Provide the property reviewer key file}
+        target: /run/hotel-openai-key
+        read_only: true
+        bind: {create_host_path: false}
+    depends_on:
+      harness:
+        condition: service_healthy
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    labels: {limi.owner: limi-hotel/secure-reviewer}
+networks:
+  review:
+    internal: true
+    ipam:
+      config: [{subnet: "${HOTEL_REVIEW_SUBNET:-10.247.206.80/28}"}]
+    labels: {limi.owner: limi-hotel/secure-reviewer}
+  reviewer-egress:
+    ipam:
+      config: [{subnet: "${HOTEL_REVIEW_EGRESS_SUBNET:-10.247.206.96/28}"}]
+    labels: {limi.owner: limi-hotel/secure-reviewer}

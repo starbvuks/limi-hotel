@@ -13,6 +13,8 @@ TIMEOUT = 12
 DISPATCH = "dispatch_request"
 REFER = "refer_to_front_desk"
 REASONS = ("unsupported", "needs_clarification", "requires_human")
+FAILURES = ("model_unavailable", "model_credentials_rejected", "model_rate_limited",
+            "invalid_model_reply", "no_decision", "tool_not_allowed", "invalid_arguments")
 
 
 class NoRedirects(HTTPRedirectHandler):

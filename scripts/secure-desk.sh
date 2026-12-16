@@ -4,6 +4,24 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 umask 077
 
+station=${HOTEL_SECURE_STATION:-}
+if [[ -n "$station" ]]; then
+  case "$station" in
+    a) port=18821; api_port=18831; subnet=224 ;;
+    b) port=18822; api_port=18832; subnet=225 ;;
+    *) echo 'Choose secure demo station a or b.' >&2; exit 2 ;;
+  esac
+  export HOTEL_SECURE_DASHBOARD_PORT="${HOTEL_SECURE_DASHBOARD_PORT:-$port}"
+  export PILOT_PORT="${PILOT_PORT:-$api_port}"
+  export HOTEL_DESK_INGRESS_SUBNET="${HOTEL_DESK_INGRESS_SUBNET:-10.247.$subnet.0/28}"
+  export HOTEL_DESK_API_SUBNET="${HOTEL_DESK_API_SUBNET:-10.247.$subnet.16/28}"
+  export HOTEL_DESK_AUDIT_SUBNET="${HOTEL_DESK_AUDIT_SUBNET:-10.247.$subnet.32/28}"
+  export HOTEL_DESK_DB_SUBNET="${HOTEL_DESK_DB_SUBNET:-10.247.$subnet.48/28}"
+  export HOTEL_DESK_AUDIT_DB_SUBNET="${HOTEL_DESK_AUDIT_DB_SUBNET:-10.247.$subnet.64/28}"
+  export HOTEL_REVIEW_SUBNET="${HOTEL_REVIEW_SUBNET:-10.247.$subnet.80/28}"
+  export HOTEL_REVIEW_EGRESS_SUBNET="${HOTEL_REVIEW_EGRESS_SUBNET:-10.247.$subnet.96/28}"
+  export HOTEL_DESK_PROJECT="${HOTEL_DESK_PROJECT:-limi-hotel-secure-london-$station-rehearsal}"
+fi
 project=${HOTEL_DESK_PROJECT:-limi-hotel-secure-desk-rehearsal}
 [[ "$project" =~ ^limi-hotel-[a-z0-9-]+-rehearsal$ ]] ||
   { echo 'Use a limi-hotel-*-rehearsal project name with lowercase letters, digits and hyphens.' >&2; exit 2; }
@@ -19,6 +37,46 @@ if [[ $(uname -s) == Linux ]]; then
   export HOTEL_DESK_RUNTIME_USER="$(id -u):$(id -g)"
 fi
 compose=(docker compose -f security/service-desk.compose.yaml --project-name "$project")
+if [[ -n "$station" ]]; then
+  # Copy once into same-owner private state so Linux bind mounts keep their access restrictions.
+  export HOTEL_REVIEWER_KEY_FILE="$PILOT_STATE_DIR/reviewer.key"
+  if [[ -z ${HOTEL_PROPERTY_MANIFEST:-}${HOTEL_ROUTING_MANIFEST:-} ]]; then
+    export HOTEL_PROPERTY_MANIFEST="$PWD/config/property.json"
+    export HOTEL_ROUTING_MANIFEST="$PWD/config/request-routing.json"
+  fi
+  compose+=(-f security/reviewer.compose.yaml -f security/demo-ui.compose.yaml)
+fi
+
+configure_station() {
+  local source label
+  source=${HOTEL_OPENAI_KEY_FILE:-}
+  mkdir -p "$PILOT_STATE_DIR"/{demo-sessions,dashboard-data}
+  if [[ -n "$source" && -s "$source" && "$source" != "$HOTEL_REVIEWER_KEY_FILE" ]]; then
+    cat "$source" > "$HOTEL_REVIEWER_KEY_FILE.next"
+    mv "$HOTEL_REVIEWER_KEY_FILE.next" "$HOTEL_REVIEWER_KEY_FILE"
+  elif [[ ! -s "$HOTEL_REVIEWER_KEY_FILE" && -z "$source" && $(uname -s) == Darwin ]]; then
+    security find-generic-password -s "${HOTEL_OPENAI_KEYCHAIN_ITEM:-api/openai/limi-demo-stack}" -w \
+      > "$HOTEL_REVIEWER_KEY_FILE"
+  fi
+  [[ -s "$HOTEL_REVIEWER_KEY_FILE" ]] || { echo 'Set HOTEL_OPENAI_KEY_FILE to a readable OpenAI key file.' >&2; exit 1; }
+  label=$(jq -er --arg station "$station" '.properties[$station].label' config/london/properties.json)
+  jq --arg station "$station" --slurpfile demo config/london/properties.json '
+    .property = $demo[0].properties[$station].id |
+    .staff[$demo[0].kitchen_station.staff_actor] //= {name:"Kitchen", starts:0, ends:1440, floors:(.floors | keys)}
+  ' "$HOTEL_PROPERTY_MANIFEST" > "$HOTEL_DESK_CONFIG_DIR/property.json"
+  jq --arg label "$label" --slurpfile demo config/london/properties.json \
+    --slurpfile property "$HOTEL_DESK_CONFIG_DIR/property.json" '
+    $demo[0].kitchen_station as $kitchen |
+    .services[$kitchen.service] //= {description:$kitchen.allowed_request,
+      queues:($property[0].floors | map_values($label + " · Kitchen")), staff:[$kitchen.staff_actor]}
+  ' "$HOTEL_ROUTING_MANIFEST" > "$HOTEL_DESK_CONFIG_DIR/routing.json"
+  jq -L dashboard --slurpfile roles config/roles.json --rawfile overview dashboard/operations-overview.md \
+    --rawfile architecture dashboard/operations-architecture.md --rawfile workspaces dashboard/operations-workspaces.md \
+    --rawfile data dashboard/operations-data.md --rawfile build dashboard/operations-build.md \
+    -f dashboard/operations.jq dashboard/flows.json \
+    | jq --arg label "$label" --slurpfile property "$HOTEL_DESK_CONFIG_DIR/property.json" -f dashboard/secure.jq \
+    > "$PILOT_STATE_DIR/flows.json"
+}
 
 case "${1:-}" in
   up)
@@ -30,9 +88,26 @@ case "${1:-}" in
     export HOTEL_CERT_REVISION
     HOTEL_CERT_REVISION=$(cat "$PILOT_STATE_DIR"/pki/{ingress,harness,audit}/{ca,server}.pem | "$HOTEL_OPENSSL" dgst -sha256)
     bash scripts/desk-release.sh configure
+    if [[ -n "$station" ]]; then
+      bash -c 'source security/pki.sh "$1"; issue request-reviewer peer' _ "$PILOT_STATE_DIR"
+      configure_station
+      HOTEL_CERT_REVISION=$(cat "$PILOT_STATE_DIR"/pki/{ingress,harness,audit}/{ca,server}.pem \
+        "$PILOT_STATE_DIR"/pki/{registrar,request-reviewer}/peer.pem | "$HOTEL_OPENSSL" dgst -sha256)
+      "${compose[@]}" build dashboard
+    fi
+    export HOTEL_DESK_CONFIG_REVISION
+    HOTEL_DESK_CONFIG_REVISION=$(cat "$HOTEL_DESK_CONFIG_DIR"/{property,routing,workspaces}.json \
+      | "$HOTEL_OPENSSL" dgst -sha256)
+    if [[ -n "$station" ]]; then
+      export HOTEL_DASHBOARD_REVISION
+      HOTEL_DASHBOARD_REVISION=$("$HOTEL_OPENSSL" dgst -sha256 < "$PILOT_STATE_DIR/flows.json")
+    fi
     docker build --target security --tag "$SECURITY_IMAGE" .
     "${compose[@]}" up -d --wait --wait-timeout 90 --no-build --pull missing
     bash scripts/desk-release.sh check
+    if [[ -n "$station" ]]; then
+      printf 'Open http://127.0.0.1:%s/hotel/guest\n' "$HOTEL_SECURE_DASHBOARD_PORT"
+    fi
     ;;
   check)
     bash scripts/desk-release.sh check

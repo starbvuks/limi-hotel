@@ -56,6 +56,9 @@ jobs:
           HOTEL_DESK_AUDIT_SUBNET: ${{ vars.HOTEL_DESK_AUDIT_SUBNET }}
           HOTEL_DESK_DB_SUBNET: ${{ vars.HOTEL_DESK_DB_SUBNET }}
           HOTEL_DESK_AUDIT_DB_SUBNET: ${{ vars.HOTEL_DESK_AUDIT_DB_SUBNET }}
+          HOTEL_DESK_ENABLE_REVIEWER: ${{ vars.HOTEL_DESK_ENABLE_REVIEWER }}
+          HOTEL_REVIEW_SUBNET: ${{ vars.HOTEL_REVIEW_SUBNET }}
+          HOTEL_REVIEW_EGRESS_SUBNET: ${{ vars.HOTEL_REVIEW_EGRESS_SUBNET }}
           PILOT_PORT: ${{ vars.HOTEL_DESK_PORT || '18794' }}
           SOURCE_COMMIT: ${{ inputs.source_commit }}
         run: |
@@ -75,14 +78,24 @@ jobs:
           test -s "$PILOT_STATE_DIR/audit.key"
           test -s "$PILOT_STATE_DIR/audit-pseudonym.key"
           export HOTEL_CERT_REVISION
-          HOTEL_CERT_REVISION=$(cat "$PILOT_STATE_DIR"/pki/{ingress,harness,audit}/{ca,server}.pem | sha256sum | cut -d' ' -f1)
-          bash scripts/desk-release.sh configure
+          certificates=("$PILOT_STATE_DIR"/pki/{ingress,harness,audit}/{ca,server}.pem)
           compose=(docker compose -f security/service-desk.compose.yaml)
+          services=(harness audit ingress)
+          if [[ "$HOTEL_DESK_ENABLE_REVIEWER" == 1 ]]; then
+            export HOTEL_REVIEWER_KEY_FILE="$PILOT_STATE_DIR/reviewer.key"
+            test -s "$HOTEL_REVIEWER_KEY_FILE"
+            test -s "$PILOT_STATE_DIR/pki/request-reviewer/peer.key"
+            certificates+=("$PILOT_STATE_DIR/pki/request-reviewer/peer.pem")
+            compose+=(-f security/reviewer.compose.yaml)
+            services+=(request-reviewer)
+          fi
+          HOTEL_CERT_REVISION=$(sha256sum "${certificates[@]}" | sha256sum | cut -d' ' -f1)
+          bash scripts/desk-release.sh configure
           "${compose[@]}" config --quiet
           "${compose[@]}" pull
           "${compose[@]}" up -d --wait --wait-timeout 90 --no-build --pull never
           images=$("${compose[@]}" config --format json)
-          for service in harness audit ingress; do
+          for service in "${services[@]}"; do
             image=$(jq -er --arg service "$service" '.services[$service].image' <<< "$images")
             [[ "$image" =~ @sha256:[0-9a-f]{64}$ ]]
             image_id=$(docker image inspect --format '{{.Id}}' "$image")
