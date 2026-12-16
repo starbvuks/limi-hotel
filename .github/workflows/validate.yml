@@ -63,5 +63,7 @@ jobs:
         run: bash scripts/london-demo.sh a stop
       - if: always()
         run: bash scripts/shifts.sh stop
+      - if: failure()
+        run: docker compose logs --no-color --tail 25 harness room-201
       - if: always()
         run: docker compose stop
