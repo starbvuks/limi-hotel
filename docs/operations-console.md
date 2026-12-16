@@ -47,7 +47,7 @@ python3 scripts/init-database.py "$PILOT_STATE_DIR"
 security find-generic-password -s api/openai/limi-demo-stack -w > "$PILOT_STATE_DIR/openai.key"
 jq '.rooms |= with_entries(select(.key == "201" or .key == "301"))' \
   config/property.json > "$PILOT_STATE_DIR/property.json"
-jq -L dashboard --rawfile overview dashboard/operations-overview.md \
+jq -L dashboard --slurpfile roles config/roles.json --rawfile overview dashboard/operations-overview.md \
    --rawfile architecture dashboard/operations-architecture.md \
    --rawfile workspaces dashboard/operations-workspaces.md \
    --rawfile data dashboard/operations-data.md \
@@ -64,3 +64,5 @@ docker compose -f compose.yaml -f dashboard/operations.compose.yaml --profile ui
 ```
 
 On the pilot Mac the images are tagged for this project. After building the current revision, use `--no-build --pull never` to reuse them. After generating new flow or property configuration, add `--force-recreate` to load the updated files. To stop and retain the operations data, use the same Compose files and environment with `stop`. The existing shift rehearsal, device commissioning and secure desk use separate Docker projects and volumes.
+
+Use **Roles & handoffs** at `/hotel/roles` for the registry and the three operational paths. **Live workflows** shows the owning role alongside each attributed event. **System architecture** now includes an ownership and first-site coverage matrix.

@@ -2,7 +2,18 @@
 
 A greenfield hotel pilot with three rooms across two floors. It runs in Docker Compose with synthetic guests, simulated room devices and local Bifrost-style grants.
 
-Open [LIMI Hotel start here](docs/index.md) for the live dashboard links, architecture diagrams, startup commands and handoff. The [first-property rehearsal](docs/first-property.md) covers the browser walkthrough, authenticated checks and encrypted recovery drill.
+Start with the [founder handoff](docs/founder-review.md), [architecture and first-site coverage](dashboard/operations-architecture.md), and [role contract](docs/role-architecture.md). The [pilot index](docs/index.md) links the technical diagrams, commissioning guides and verification record.
+
+## Run the London walkthrough
+
+Use Docker Engine with Compose, Python 3, and `jq`. Set `HOTEL_OPENAI_KEY_FILE` to an absolute path in your local protected storage containing an OpenAI project key. The key file must be accessible to Docker and should remain outside the checkout.
+
+```sh
+bash scripts/london-demo.sh a
+bash scripts/london-demo.sh b
+```
+
+Open Hotel A's [Walkthrough](http://127.0.0.1:18811/hotel/overview), [Roles & handoffs](http://127.0.0.1:18811/hotel/roles), and [Live workflows](http://127.0.0.1:18811/hotel/activity). Hotel B runs on port 18812. Ask for one fruit plate in A or still water in B, observe the reviewer, then claim and complete from the kitchen queue. The [London demo guide](docs/london-demo.md) covers property isolation and setup.
 
 ## Two-floor shift rehearsal
 
@@ -70,4 +81,4 @@ A simulated Home Assistant helper can report the same state for a long time. The
 - [Tool contracts and model training](docs/tool-training.md)
 - [Local verification](docs/verification.md)
 
-The remote repository names, GitHub organization, site deployment and real physical device identifiers are approval inputs. The local permission adapter, device fixture and deterministic routing make those choices independent of the first pilot run.
+The production GitHub organization, site deployment and real physical device identifiers are commissioning inputs. The local permission adapter, device fixture and deterministic routing make those choices independent of the first pilot run.

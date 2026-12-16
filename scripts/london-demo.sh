@@ -37,7 +37,7 @@ if [[ -z ${HOTEL_OPENAI_KEY_FILE:-} && ! -s "$PILOT_STATE_DIR/openai.key" ]]; th
 fi
 test -s "${HOTEL_OPENAI_KEY_FILE:-$PILOT_STATE_DIR/openai.key}"
 
-jq -L dashboard --rawfile overview dashboard/operations-overview.md \
+jq -L dashboard --slurpfile roles config/roles.json --rawfile overview dashboard/operations-overview.md \
   --rawfile architecture dashboard/operations-architecture.md \
   --rawfile workspaces dashboard/operations-workspaces.md \
   --rawfile data dashboard/operations-data.md \

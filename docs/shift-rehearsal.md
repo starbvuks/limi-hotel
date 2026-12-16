@@ -45,7 +45,7 @@ bash scripts/shifts.sh start room-301
 ## Start, replay or stop
 
 ```sh
-cd /Users/s/Documents/Codex/2026-12-15/limi-hotel--pilot
+# Run from the root of the limi-hotel checkout.
 bash scripts/shifts.sh up
 bash scripts/shifts.sh demo
 bash scripts/shifts.sh ps

@@ -1,5 +1,7 @@
 # Assemble the stock FlowFuse widgets with the existing pilot flow.
 include "walkthrough";
+include "roles";
+$roles[0] as $role_registry |
 
 (.[] | select(.id == "guest-page")) as $page |
 (.[] | select(.id == "stay")) as $group |
@@ -44,6 +46,7 @@ def workflow_stages: {
   "case.received": ["Awaiting review", "Guest · Request submitted", "Hotel request"],
   "work.queued": ["Waiting for staff", "Harness · Work queued", "Hotel request"],
   "review.started": ["Reviewing", "Reviewer agent · Model", "Hotel request"],
+  "review.tool_selected": ["Tool proposed", "Reviewer agent · Tool choice", "Hotel request"],
   "review.referred": ["With front desk", "Reviewer agent · Refer", "Hotel request"],
   "review.resolved": ["Completed by front desk", "Front desk · Resolve", "Hotel request"],
   "review.dispatched": ["Waiting for staff", "Reviewer agent · Auto-dispatch", "Hotel request"],
@@ -112,16 +115,19 @@ map(
 [
   page("ops-home"; "Overview"; "/overview"; "view-dashboard-outline"; 1),
   page("ops-activity"; "Live workflows"; "/activity"; "timeline-clock-outline"; 5),
-  page("ops-system"; "System architecture"; "/architecture"; "sitemap-outline"; 6),
-  page("ops-workspaces"; "Workspaces & tools"; "/workspaces"; "layers-triple-outline"; 7),
-  page("ops-data"; "Data & release"; "/data"; "database-outline"; 8),
-  page("ops-build"; "Build status"; "/build"; "clipboard-check-outline"; 9),
+  page("ops-system"; "System architecture"; "/architecture"; "sitemap-outline"; 7),
+  page("ops-workspaces"; "Workspaces & tools"; "/workspaces"; "layers-triple-outline"; 8),
+  page("ops-data"; "Data & release"; "/data"; "database-outline"; 9),
+  page("ops-build"; "Build status"; "/build"; "clipboard-check-outline"; 10),
+  page("ops-role-catalog"; "Roles & handoffs"; "/roles"; "account-group-outline"; 6),
   group("ops-start-group"; "Rehearsal guide"; "ops-home"; 8; 1),
   group("ops-now-group"; "Runtime"; "ops-home"; 4; 2),
   group("ops-relay-group"; "Activity feed"; "ops-activity"; 12; 1),
   group("ops-tracker-group"; "Recent workflow runs"; "ops-activity"; 12; 2),
   group("ops-events-group"; "Execution journal"; "ops-activity"; 12; 3),
   group("ops-systems-group"; "Architecture and deployment"; "ops-system"; 12; 1),
+  group("ops-role-flow-group"; "Follow the workflow"; "ops-role-catalog"; 12; 1),
+  group("ops-role-catalog-group"; "Role registry and pilot evidence"; "ops-role-catalog"; 12; 2),
   group("ops-roles-group"; "Routing and authority"; "ops-workspaces"; 12; 1),
   group("ops-context-group"; "Live guest context"; "ops-workspaces"; 12; 2),
   group("ops-wiki-hotel-group"; "Hotel wiki"; "ops-workspaces"; 6; 3),
@@ -131,6 +137,8 @@ map(
   group("ops-agent-group"; "Send a request"; "guest-page"; 12; 2),
   markdown("ops-start"; "ops-start-group"; $overview),
   markdown("ops-system-doc"; "ops-systems-group"; $architecture),
+  markdown("ops-role-flow"; "ops-role-flow-group"; "**Service request.** In [Walkthrough](/hotel/overview), check in and ask for a configured service. Intake records a case. The OpenAI Reviewer Agent proposes dispatch or referral. The harness validates the proposal and moves committed work to the queue. Claim and complete as Service Staff, then check guest status. Search the case ID in the [live journal](/hotel/activity) to see the role attached to each event.\n\n**Exception.** Ask for something without an approved service. In [Review](/hotel/review) find the referral and reply or choose a configured route. Work left open beyond its deadline is surfaced by Queue Watcher. Front Desk can offer a named handoff and the next eligible staff member accepts it.\n\n**Device action.** Set the lamp on [Guest](/hotel/guest), then see the Room Executor's verified or unconfirmed result in the journal. The London demo applies the command to a simulator.\n\n[System architecture and coverage](/hotel/architecture)"),
+  markdown("ops-role-catalog-widget"; "ops-role-catalog-group"; role_catalog($role_registry)),
   markdown("ops-workspace-doc"; "ops-roles-group"; $workspaces),
   markdown("ops-data-doc"; "ops-storage-group"; $data),
   markdown("ops-build-doc"; "ops-build-group"; $build),
@@ -186,9 +194,9 @@ if (!feed.ticket && (msg.topic === 'resume' || msg.topic === 'relay-tick')) {
 context.set('feed', feed);
 return [{ payload: { phase: feed.phase, cursor, recovered: feed.recovered } }, read, batch];"},
   markdown("ops-tracker-help"; "ops-tracker-group"; "The [Guest](/hotel/guest) form files a case. The model-backed reviewer dispatches to a configured queue or refers it to the front desk. A room worker executes lamp commands. Search a workflow ID in the execution journal."),
-  (table("ops-tracker"; "ops-tracker-group"; [["room","Room"],["kind","Workflow"],["stage","Latest recorded step"],["actor","Triggered by"],["root","Workflow ID"]]) | .order = 2 | .maxrows = 5),
-  markdown("ops-events-help"; "ops-events-group"; "The latest 40 committed events, newest first. Search a case ID to see model review, its tool decision and any staff work. Search an action ID for lamp readback. A `tool.trace` row records harness tool handling."),
-  (table("ops-events"; "ops-events-group"; [["seq","Seq"],["time","UTC"],["room","Room"],["event","Event"],["actor","Triggered by"],["operation","Operation ID"],["related","Related case ID"],["evidence","Evidence"]]) | .order = 2),
+  (table("ops-tracker"; "ops-tracker-group"; [["room","Room"],["kind","Workflow"],["stage","Latest recorded step"],["role","Owning role"],["root","Workflow ID"]]) | .order = 2 | .maxrows = 5),
+  markdown("ops-events-help"; "ops-events-group"; "The latest 40 committed events, newest first. Search a role name to see the steps attributed to it, or search a case ID to follow the full handoff. [Role registry](/hotel/roles). Search an action ID for lamp readback. A `tool.trace` row records harness tool handling."),
+  (table("ops-events"; "ops-events-group"; [["seq","Seq"],["time","UTC"],["room","Room"],["event","Event"],["role","Owning role"],["actor","Step or staff identity"],["operation","Operation ID"],["related","Related case ID"],["evidence","Evidence"]]) | .order = 2),
   (markdown("ops-context-help"; "ops-context-group"; "Check in on Guest to see the harness’s current area, allowed tools and read-only sensor values for that stay. Checking out clears the view.") | .order = 1),
   (table("ops-context-table"; "ops-context-group"; [["kind","Type"],["name","Contract"],["value","Value or result"],["quality","Freshness"]]) | .order = 2),
   markdown("ops-hotel-wiki"; "ops-wiki-hotel-group"; "{{ msg.payload || 'Loading the hotel wiki from the harness…' }}"),
@@ -268,7 +276,7 @@ return [{ payload: { phase: feed.phase, cursor, recovered: feed.recovered } }, r
     "{\"review\":$count(payload.cases[status = \"received\"]),\"progress\":$count(payload.cases[status = \"in_progress\"]),\"complete\":$count(payload.cases[status = \"completed\"])}";
     "ops-cases"),
   (output("ops-events-cursor"; "Advance the event cursor and retain recent rows";
-    "($checkpoint := $flowContext(\"opsCheckpoint\", \"stay\"); $old := $checkpoint.cursor ? $checkpoint.cursor : 0; $prior := $checkpoint.rows ? $checkpoint.rows : []; $new := [payload.events[seq > $old].{\"seq\":seq,\"time\":$fromMillis($floor(at * 1000), \"[H01]:[m01]:[s01]\"),\"room\":room ? room : \"Property\",\"event\":kind,\"operation\":data.id ? data.id : data.operation,\"related\":data.case,\"evidence\":kind = \"agent.tool_selected\" ? data.tool & \" · quantity \" & $string(data.quantity) & \" · \" & data.model : kind = \"agent.started\" ? data.model :
+    "($checkpoint := $flowContext(\"opsCheckpoint\", \"stay\"); $old := $checkpoint.cursor ? $checkpoint.cursor : 0; $prior := $checkpoint.rows ? $checkpoint.rows : []; $new := [payload.events[seq > $old].{\"seq\":seq,\"time\":$fromMillis($floor(at * 1000), \"[H01]:[m01]:[s01]\"),\"room\":room ? room : \"Property\",\"event\":kind,\"staff\":data.staff,\"operation\":data.id ? data.id : data.operation,\"related\":data.case,\"evidence\":kind = \"agent.tool_selected\" ? data.tool & \" · quantity \" & $string(data.quantity) & \" · \" & data.model : kind = \"agent.started\" ? data.model :
       kind = \"review.started\" ? (data.tools[0] ? data.model & \" · Offered: \" & $join(data.tools.tool, \", \") : data.model) :
       kind = \"review.tool_selected\" ? data.tool & \" · \" & data.argument & \" = \" & data.value : kind = \"review.dispatched\" ? data.tool & \" · \" & data.queue : kind = \"review.referred\" ? data.queue & \" · \" & data.reason : data.outcome ? data.outcome & (data.tool ? \" · \" & data.tool : \"\") : $exists(data.verified) ? (data.verified ? \"Verified · \" : \"Unconfirmed · \") & $string(data.observed) : data.phase ? data.phase : data.reason}]; $all := $append($prior, $new); [$all[[$max([0, $count($all) - 40])..($count($all) - 1)]]])";
     "ops-label-events") |
@@ -278,15 +286,17 @@ return [{ payload: { phase: feed.phase, cursor, recovered: feed.recovered } }, r
       {t: "set", p: "payload", pt: "msg", to: "$reverse(payload)", tot: "jsonata"}
     ]) | .wires[0] += ["ops-relay"]),
   (output("ops-label-events"; "Label the recorded workflow steps";
-    ("($steps := " + (workflow_stages | tojson) + ";
+    ("($steps := " + (workflow_stages | tojson) + "; $owners := " + (event_role_labels($role_registry) | tojson) + ";
       $events := payload;
       [payload.(
         $labels := $lookup($steps, event);
         $operation := operation;
         $case := related ? related : $events[operation = $operation and $exists(related)][0].related;
         $actor := event = \"case.received\" and $exists($events[event = \"agent.case_created\" and related = $operation][0]) ? \"Guest intake · case submitted\" : $labels[1];
-        $merge([$, {\"related\":$case,\"root\":$case ? $case : $operation,
-          \"stage\":$labels[0],\"actor\":$actor ? $actor : \"Harness · journal\",\"kind\":$labels[2]}])
+        $owner := event = \"review.dispatched\" and $substringBefore(evidence, \" · \") = \"case.approve\" ? \"Front Desk\" :
+          event = \"stay.ended\" and evidence = \"expired\" ? \"Queue Watcher\" : $lookup($owners, event);
+        $merge([$, {\"related\":$case,\"root\":$case ? $case : $operation,\"role\":$owner ? $owner : \"—\",
+          \"stage\":$labels[0],\"actor\":staff ? staff : $actor ? $actor : \"Harness · journal\",\"kind\":$labels[2]}])
       )])");
     "ops-events") | .wires[0] += ["ops-latest-workflow"]),
   output("ops-latest-workflow"; "Keep the latest stage for each visible workflow";

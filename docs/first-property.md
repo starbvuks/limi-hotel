@@ -20,7 +20,7 @@ The [two-floor walkthrough](shift-rehearsal.md) covers a wrong-floor claim, shif
 ### Recheck the local property
 
 ```bash
-cd /Users/s/Documents/Codex/2026-12-15/limi-hotel--pilot
+# Run from the root of the limi-hotel checkout.
 bash scripts/first-property.sh check
 ```
 

@@ -1,6 +1,6 @@
 # LIMI Hotel start here
 
-This is the local home for the pilot. The lab uses synthetic stays, staff accounts and devices. Open the views on the Mac running Docker.
+The lab uses synthetic stays, staff accounts and devices. Open loopback views on the computer running Docker.
 
 [Founder handoff](founder-review.md) · [London multi-hotel demo](london-demo.md) · [Role contract v1](role-architecture.md) · [Open-source adoption](open-source-adoption.md)
 
@@ -8,6 +8,7 @@ This is the local home for the pilot. The lab uses synthetic stays, staff accoun
 
 | View | What to try |
 | --- | --- |
+| [Roles & handoffs](http://127.0.0.1:18811/hotel/roles) · [Live workflows](http://127.0.0.1:18811/hotel/activity) | After starting the London demo, trace a case from intake to review, staff and completion. |
 | [Guest](http://127.0.0.1:18782/hotel/guest) · [Review](http://127.0.0.1:18782/hotel/review) · [Housekeeping](http://127.0.0.1:18782/hotel/housekeeping) | Request towels, dispatch, claim, complete and verify the Room 201 lamp through the room gateway. [First-property walkthrough](first-property.md) |
 | [Two-floor Guest](http://127.0.0.1:18780/hotel/guest) · [Review](http://127.0.0.1:18780/hotel/review) · [Housekeeping](http://127.0.0.1:18780/hotel/housekeeping) | Try floor-scoped staff assignment, shift handoff and room worker recovery. [Shift rehearsal](shift-rehearsal.md) |
 | [Hotel operations console](http://127.0.0.1:18795/hotel/overview) | Run the two rooms and follow live events, workspace scope, architecture, and storage from the same sidebar. [Operations console guide](operations-console.md) |
@@ -20,8 +21,8 @@ This is the local home for the pilot. The lab uses synthetic stays, staff accoun
 - [Technical architecture of the pilot](technical-architecture.html) shows the running boundaries and simulated integrations.
 - [300-room property reference](property-reference-architecture.html) shows how the platform scales across floors and services. [Scale rules and placement](property-scale-design.md)
 - [Editable PlantUML sources](maps/README.md) cover deployment, components, towel requests and room control.
-- [Rendered engineering diagrams](../.pilot/architecture-maps/index.html) include the local sequence, deployment and component maps. [Two-floor rehearsal diagram](../.pilot/architecture-maps/two-floor-rehearsal-actual.html)
-- [Founder walkthrough](founder-review.md) records design decisions and readiness gates. [Architecture spec](architecture.md) · [Original brief](<../../limi-northstar--hotel-workspace-architecture/LIMI Hotel workspace architecture.md>)
+- [Dashboard architecture and first-site coverage](../dashboard/operations-architecture.md) shows the live topology, sequence and production boundary matrix.
+- [Founder walkthrough](founder-review.md) records design decisions and readiness gates. [Architecture spec](architecture.md)
 - [Architecture review and reuse plan](architecture-review.md) maps reviewer questions to code, names the first-property blockers and records what we can reuse from open source and prior LIMI projects.
 - [Verified release and secure two-room desk](verified-release.md) documents the attested build and rollout, rooms and shift boundaries, and the local API startup steps.
 
@@ -44,4 +45,4 @@ Run the commands from the [pilot repository](../README.md). Start only the profi
 - [Native app contract](native-contract.md) covers guest and staff UI, voice and media. [Harness tool contracts and instrumentation](tool-training.md)
 - [Verification record](verification.md) covers local checks and deferred integration. [First-property inputs](first-property.md#connect-the-first-real-floor) cover what the venue must supply.
 
-The docs, diagrams and setup are versioned in this local Git repository. The [project directory](/Users/s/Documents/code/PROJECTS.md) has the long-lived bookmark. Runtime state and lab credentials are local to this Mac in Docker volumes and ignored `.pilot` directories. A private Git remote needs a destination and authorization before publishing.
+Runtime state and lab credentials stay in local Docker volumes and ignored `.pilot` directories. The repository contains the source, versioned configuration, diagrams and runbooks.

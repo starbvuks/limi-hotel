@@ -9,72 +9,85 @@
   "model_provider": "openai",
   "roles": {
     "guest": {
+      "label": "Guest",
       "workspace": "guest",
       "kind": "human",
       "scope": "stay",
       "runtime_policy": "guest"
     },
     "intake": {
+      "label": "Intake",
       "workspace": "guest",
       "kind": "workflow",
       "scope": "authenticated stay request"
     },
     "reviewer_agent": {
+      "label": "Reviewer Agent",
       "workspace": "hotel",
       "kind": "model",
       "scope": "pending case and allowed property services",
       "runtime_policy": "reviewer_agent"
     },
     "front_desk": {
+      "label": "Front Desk",
       "workspace": "staff",
       "kind": "human",
       "scope": "property review queue",
       "runtime_policy": "reviewer"
     },
     "service_staff": {
+      "label": "Service Staff",
       "workspace": "staff",
       "kind": "human",
       "scope": "property, active shift, service and floor coverage",
       "runtime_policy": "staff"
     },
     "shift_supervisor": {
+      "label": "Shift Supervisor",
       "workspace": "staff",
       "kind": "human",
       "scope": "property and assigned service teams"
     },
     "room_executor": {
+      "label": "Room Executor",
       "workspace": "room",
       "kind": "workflow",
       "scope": "property and one room",
       "runtime_policy": "room"
     },
     "device_gateway": {
+      "label": "Device Gateway",
       "workspace": "room",
       "kind": "adapter",
       "scope": "property and commissioned automation zone"
     },
     "knowledge_publisher": {
+      "label": "Knowledge Publisher",
       "workspace": "hotel",
       "kind": "human",
       "scope": "property and approved content areas"
     },
     "queue_watcher": {
+      "label": "Queue Watcher",
       "workspace": "hotel",
       "kind": "workflow",
       "scope": "property deadlines and grant lifecycle"
     },
     "property_operator": {
+      "label": "Property Operator",
       "workspace": "hotel",
       "kind": "human",
       "scope": "one property",
       "runtime_policy": "hotel"
     },
     "platform_operator": {
+      "label": "Platform Operator",
       "workspace": "hotel",
       "kind": "human",
       "scope": "approved deployment and release environment"
     },
     "audit_reader": {
+      "label": "Audit Reader",
       "workspace": "hotel",
       "kind": "human",
       "scope": "explicitly approved audit scope"

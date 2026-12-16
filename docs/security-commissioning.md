@@ -31,7 +31,7 @@ flowchart LR
 Use Docker with Compose, Docker Scout, OpenSSL 3, Python and `uv`. The pinned Home Assistant image must be present locally. The earlier commissioning profile already uses this image. With a fresh checkout, pull the exact `home-assistant` image declared in `compose.yaml` before building the candidate.
 
 ```bash
-cd /Users/s/Documents/Codex/2026-12-15/limi-hotel--pilot
+# Run from the root of the limi-hotel checkout.
 bash scripts/security.sh ps
 bash scripts/security.sh test
 bash scripts/security.sh audit
