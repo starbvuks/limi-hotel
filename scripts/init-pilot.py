@@ -10,7 +10,7 @@ os.umask(0o077)
 project = Path(__file__).resolve().parents[1]
 root = project / os.environ.get("PILOT_STATE_DIR", ".pilot")
 root.mkdir(parents=True, exist_ok=True)
-property_config = json.loads((project / "config/property.json").read_text())
+property_config = json.loads(Path(os.getenv("PILOT_PROPERTY_FILE", project / "config/property.json")).read_text())
 actors = [("operator", "operator", None), ("reviewer", "reviewer", None)]
 actors.extend((actor, "staff", None) for actor in property_config["staff"])
 actors.extend((f"room-{room}", "room", room) for room in property_config["rooms"])

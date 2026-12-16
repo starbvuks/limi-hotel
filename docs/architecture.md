@@ -6,7 +6,7 @@
 
 | Component | Cardinality and placement | Source of truth and recovery |
 | --- | --- | --- |
-| Shared harness and work relay | One pilot container on the property node, reachable by room workers and the local clients | SQLite volume holds stays, cases, tasks, leases and ordered events. Replace the harness with the same volume for local recovery. |
+| Shared harness and work relay | One pilot container on the property node, reachable by room workers and the local clients | Property PostgreSQL holds stays, cases, tasks, leases and ordered events. A replacement harness reconnects to the same database. |
 | Room run environment | One worker per room, both on floor 02 for the pilot | Stable room ID and entity manifest. Workers authenticate with distinct grants. Leases expire so a replacement can take over. |
 | Home Assistant | Optional one isolated floor instance in the pilot | Home Assistant owns entity state, availability and local device automation. The pilot also has per-room simulator volumes. |
 | Guest and staff | One guest stay and one staff identity in the pilot. Scoped app sessions share the control plane. | A one-use invite is bound to a stay. Checkout revokes it or the exchanged session. Staff claims persist independently. |
@@ -33,7 +33,7 @@ Room workers refresh sensor observations every ten seconds. Values older than tw
 4. A room command enters a durable lease queue. Its worker uses the manifest, performs an idempotent set operation and verifies the resulting state. Tool results expire or return unconfirmed if a worker cannot verify them. The action and staff case are tracked independently.
 5. The guest sees ordered progress and can reconnect using a cursor. Staff can claim or complete a task from cards or voice by making the same authorized transition. The control API exposes no delete path for agents.
 
-The simulator records capability choice, validated arguments, verified completion, denied access and staff correction events. Context and tool contract versions travel with these events. A deployed model should also attach a release identifier and compare the first choice and arguments against reviewed staff outcomes. There is no live inference or model training in this pilot.
+The simulator records capability choice, validated arguments, verified completion, denied access and staff correction events. Context and tool contract versions travel with these events. A deployed model should also attach a release identifier and compare the first choice and arguments against reviewed staff outcomes. The London reviewer uses OpenAI tool calling. Model training is a separate workstream.
 
 ## Failure behavior
 

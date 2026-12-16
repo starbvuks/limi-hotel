@@ -32,7 +32,7 @@ The invoked script changes synthetic state only. When offline, the harness repor
 
 | Component | Responsibility | State and access |
 |---|---|---|
-| Harness | Stay grants, request states, staff and reviewer transitions, device action leases | Property runtime with persistent SQLite; host API on loopback 18781 |
+| Harness | Stay grants, request states, staff and reviewer transitions, device action leases | Property runtime with persistent PostgreSQL; host API on loopback 18781 |
 | Room worker | Leases typed actions and reports sensor observations | Room 201 identity and volume; no Home Assistant credential or device network route |
 | Device gateway | Validates the room, lease, active stay and entity before a write; confirms the result from Home Assistant | Dual-homed on the internal app and private device networks; holds the separate, non-administrator Home Assistant token |
 | Home Assistant | Device state and local automation | Pinned image, persistent config and entity registry; no host port; room 201 area `pilot_room_201` |
@@ -62,7 +62,7 @@ bash scripts/commission.sh restore "$snapshot"
 bash scripts/commission.sh ps
 ```
 
-The backup captures the operational database through SQLite's online backup API and checks integrity. Restore stages a separate offline copy. It preserves work records, revokes recovered stay grants and cancels pending device actions. It does not replace the live database or restore Home Assistant. Keep operational and Home Assistant recovery separate and exercise both at the first site. Local copies are private to the operator and contain synthetic data.
+The backup uses PostgreSQL's consistent custom-format dump. Restore loads the dump into a separate database and verifies its work records. It preserves work records, revokes recovered stay grants and cancels pending device actions. It does not replace the live database or restore Home Assistant. Keep operational and Home Assistant recovery separate and exercise both at the first site. Local copies are private to the operator and contain synthetic data.
 
 ```sh
 bash scripts/commission.sh pin commissioning-before-change

@@ -9,7 +9,7 @@ hide footbox
 title 3. Towel request · pilot API sequence
 actor Guest
 participant "Harness" as H
-database "SQLite" as DB
+database "PostgreSQL" as DB
 actor Reviewer as R
 actor Housekeeping as S
 

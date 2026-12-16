@@ -36,7 +36,7 @@ bash scripts/shifts.sh start room-301
 
 | Component | Pilot placement and authority |
 | --- | --- |
-| Property harness and SQLite volume | Owns stay assignment, staff scope, the work queue, deadlines, and the event cursor. Mutations and their events commit together. |
+| Property harness and PostgreSQL volume | Owns stay assignment, staff scope, the work queue, deadlines, and the event cursor. Mutations and their events commit together. |
 | Day and evening staff | Three synthetic fixed grants. Each request checks the grant against the current simulated shift and the work order's floor. The reviewer offers a transfer, and only the named authorized recipient can accept it. |
 | Room worker | Rooms 201, 202 and 301 have separate containers, room grants and simulator volumes. The worker handles only that room's controls and observations. |
 | Guest and staff dashboard | Three stock dashboard pages call the harness and poll for updates. The guest event feed omits staff identity. |

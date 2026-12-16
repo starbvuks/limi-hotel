@@ -25,7 +25,7 @@ A housekeeper serves a queue. A room worker serves a room. A guest session serve
 | [Towel request sequence](towel-request.puml) | The pilot endpoints and separate reviewer, fulfillment and guest replay paths |
 | [Room control sequence](room-control.puml) | The pilot typed action, per-room lease, state read-back, replacement and checkout behavior |
 
-The pilot uses Node-RED for the browser surfaces, local simulator grants, SQLite on one host, and one housekeeping queue. The reviewer is an explicit pilot role. Production staff coverage, native apps, trained models, real Bifrost issuance, multi-property infrastructure, GitHub projection workers and gateway fencing belong to the target. See the [property scale design](../property-scale-design.md) for the rollout and the [verification record](../verification.md) for exercised pilot behavior.
+The pilot uses Node-RED for the browser surfaces, local simulator grants, PostgreSQL on one host per property, and separate service queues. The London profile uses an OpenAI reviewer. Production staff coverage, native apps, trained models, real Bifrost issuance, multi-property infrastructure, GitHub projection workers and gateway fencing belong to the target. See the [property scale design](../property-scale-design.md) for the rollout and the [verification record](../verification.md) for exercised pilot behavior.
 
 ## Render locally
 

@@ -1,4 +1,12 @@
 services:
+  audit-db:
+    extends:
+      file: ./compose.yaml
+      service: postgres
+    networks: !override [audit-database]
+    volumes: !override
+      - audit-postgres-data:/var/lib/postgresql/data
+      - ${PILOT_STATE_DIR:-./.pilot}/audit-postgres.password:/run/hotel-db-password:ro
   harness:
     image: ${SECURITY_IMAGE:-limi-hotel-security:build}
     build:
@@ -7,14 +15,14 @@ services:
     cap_drop: [ALL]
     read_only: true
     tmpfs: [/tmp]
-    networks: [ingress, rooms, audit]
+    networks: !override [ingress, rooms, audit, database]
     environment:
       HOTEL_SECURE: "1"
       HOTEL_CERT_REVISION: ${HOTEL_CERT_REVISION:-unprepared}
       HOTEL_AUDIT_URL: https://audit:8781/entries
       HOTEL_ORIGIN: https://localhost:${PILOT_PORT}
     volumes: !override
-      - harness-data:/data
+      - ${PILOT_STATE_DIR}/postgres.password:/run/hotel-db-password:ro
       - ${PILOT_STATE_DIR}/pki/harness:/run/hotel-tls:ro
       - ${PILOT_STATE_DIR}/audit-pseudonym.key:/run/audit-pseudonym-key:ro
     healthcheck:
@@ -55,15 +63,20 @@ services:
     command: [python, -m, security.audit]
     environment:
       HOTEL_CERT_REVISION: ${HOTEL_CERT_REVISION:-unprepared}
+      HOTEL_DB_HOST: audit-db
+      HOTEL_DB_PASSWORD_FILE: /run/hotel-db-password
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     tmpfs: [/tmp]
-    networks: [audit]
+    networks: [audit, audit-database]
+    depends_on:
+      audit-db:
+        condition: service_healthy
     volumes:
       - ${PILOT_STATE_DIR}/pki/audit:/run/hotel-tls:ro
       - ${PILOT_STATE_DIR}/audit.key:/run/audit-key:ro
-      - audit-data:/audit
+      - ${PILOT_STATE_DIR}/audit-postgres.password:/run/hotel-db-password:ro
     labels:
       limi.owner: limi-hotel/limi-hotel-security
     restart: unless-stopped
@@ -80,6 +93,10 @@ services:
     healthcheck:
       test: [CMD, python3, -c, "import ssl,urllib.request; urllib.request.urlopen('https://127.0.0.1:8123/', context=ssl.create_default_context(cafile='/run/hotel-tls/ca.pem'), timeout=3).close()"]
 networks:
+  audit-database:
+    internal: true
+    ipam:
+      config: [{subnet: "10.247.204.96/28"}]
   ingress:
     ipam:
       config:
@@ -104,6 +121,6 @@ networks:
     labels:
       limi.owner: limi-hotel/limi-hotel-security
 volumes:
-  audit-data:
+  audit-postgres-data:
     labels:
       limi.owner: limi-hotel/limi-hotel-security

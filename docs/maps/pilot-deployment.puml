@@ -15,7 +15,7 @@ node "Single host · limi-hotel-pilot Compose network" {
   node "dashboard · Node-RED\nGuest / Review / Housekeeping" as Dash
   node "harness · HTTP API\nWorkflow, auth and cursor reads" as Api
   node "room-201 and room-202\nOne container and grant per room" as Rooms
-  database "harness-data volume\nSQLite state and event journal" as Data
+  database "Persistent PostgreSQL\nProperty state and event journal" as Data
   storage "Per-room data volumes\nDefault simulator light state" as Sim
   node "home-assistant · optional profile\nSimulated entities · ha-data volume" as HA
 }

@@ -10,8 +10,31 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 scripts/render-rooms.py --check
-      - run: python3 -m compileall -q pilot.py worker.py scripts commissioning security
-      - run: bash -n scripts/security.sh && bash -n security/pki.sh
+      - name: Validate role and workspace bindings
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          registry = json.loads(Path("config/roles.json").read_text())
+          policies = json.loads(Path("config/workspaces.json").read_text())["workspaces"]
+          roles = registry["roles"]
+          assert registry["model_provider"] == "openai", "OpenAI is the hotel model provider"
+          bindings = []
+          for role_id, role in roles.items():
+              assert role["workspace"] in registry["workspaces"], f"{role_id}: unknown workspace"
+              policy = role.get("runtime_policy")
+              if role["kind"] == "model":
+                  assert policy in policies, f"{role_id}: model role needs a runtime policy"
+                  assert policies[policy]["tools"], f"{role_id}: model role needs an explicit tool list"
+              if policy is not None:
+                  assert policy in policies, f"{role_id}: unknown runtime policy {policy}"
+                  assert policy not in bindings, f"{role_id}: runtime policy is already bound"
+                  bindings.append(policy)
+          assert set(bindings) == policies.keys(), "Every runtime policy must have a registry role"
+          PY
+      - run: python3 -m compileall -q pilot.py worker.py database.py agent_review.py scripts commissioning security
+      - run: bash -n scripts/security.sh && bash -n security/pki.sh && bash -n scripts/london-demo.sh
       - run: >-
           docker compose --env-file security/local.env -p limi-hotel-security
           -f compose.yaml -f commissioning/compose.yaml -f security/compose.yaml

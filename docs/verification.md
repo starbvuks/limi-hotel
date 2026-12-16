@@ -30,3 +30,9 @@ The optional Home Assistant image passed its native configuration check with the
 Installed the checksum-verified ha-floorplan bundle into the commissioning Home Assistant instance. Reran the installer against the same volume and confirmed that the registered dashboard, plugin resource and SVG matched the tracked configuration. The loopback proxy served the SVG and JavaScript and upgraded the WebSocket connection.
 
 Signed in as the lab operator and verified the rendered SVG in the browser. Room 201 showed the lamp on and 21.2 °C. Changed the simulated lamp to off and temperature to 22.3 °C, then confirmed that both markers updated without a page reload. Restored the original fixture values and confirmed both markers updated again. See the [operator walkthrough](floorplan.md).
+
+## London two-property rehearsal
+
+Both isolated Docker Compose projects ran with PostgreSQL and an OpenAI reviewer. In BrowserOS neo, Hotel A checked in to Room 301 and sent a fruit-plate request. Hotel B checked in to Room 201 and sent a still-water request. Each console showed the tools offered, `dispatch_request` with `service=kitchen_service`, and a work order in the appropriate property's kitchen queue. Staff claimed and completed each ticket. Both guest views recorded completion, and both synthetic stays checked out. Docker's bridge DNS briefly timed out before those runs and recovered without a Docker restart.
+
+An independent local run against separate PostgreSQL databases verified duplicate submission, cross-property guest and staff denial, service-scope denial, status replay, and checkout revocation. The PostgreSQL audit lab also verified append, replay deduplication, the audit chain, and rejection of destructive writes. The London dashboards use room simulators and a demo menu. Venue hardware, live Bifrost, PMS/POS, native clients and private GitHub publishing remain site work.

@@ -1,5 +1,17 @@
 name: limi-hotel-secure-desk
 services:
+  postgres:
+    extends:
+      file: ../compose.yaml
+      service: postgres
+  audit-db:
+    extends:
+      file: ../compose.yaml
+      service: postgres
+    networks: !override [audit-database]
+    volumes: !override
+      - audit-postgres-data:/var/lib/postgresql/data
+      - ${PILOT_STATE_DIR:?Set the private desk state path}/audit-postgres.password:/run/hotel-db-password:ro
   harness:
     extends:
       file: compose.yaml
@@ -9,7 +21,7 @@ services:
     environment:
       PILOT_BIND: 0.0.0.0
       PILOT_COMMISSIONING: "0"
-    networks: !override [api, audit]
+    networks: !override [api, audit, database]
     volumes:
       - ${HOTEL_DESK_CONFIG_DIR:?Set the approved desk configuration}/property.json:/app/config/property.json:ro
       - ${HOTEL_DESK_CONFIG_DIR:?Set the approved desk configuration}/workspaces.json:/app/config/workspaces.json:ro
@@ -51,6 +63,14 @@ services:
       limi.owner: limi-hotel/limi-hotel-secure-desk
     restart: unless-stopped
 networks:
+  database:
+    internal: true
+    ipam:
+      config: [{subnet: "10.247.206.48/28"}]
+  audit-database:
+    internal: true
+    ipam:
+      config: [{subnet: "10.247.206.64/28"}]
   ingress:
     ipam:
       config: [{subnet: "${HOTEL_DESK_INGRESS_SUBNET:-10.247.206.0/28}"}]
@@ -66,7 +86,7 @@ networks:
       config: [{subnet: "${HOTEL_DESK_AUDIT_SUBNET:-10.247.206.32/28}"}]
     labels: {limi.owner: limi-hotel/limi-hotel-secure-desk}
 volumes:
-  harness-data:
+  postgres-data:
     labels: {limi.owner: limi-hotel/limi-hotel-secure-desk}
-  audit-data:
+  audit-postgres-data:
     labels: {limi.owner: limi-hotel/limi-hotel-secure-desk}

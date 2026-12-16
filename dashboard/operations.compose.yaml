@@ -2,10 +2,15 @@ services:
   harness:
     ports: !reset []
     environment:
-      PILOT_AGENT_URL: ${PILOT_AGENT_URL:-http://host.docker.internal:8098/v1/chat/completions}
-      PILOT_AGENT_MODEL: ${PILOT_AGENT_MODEL:-qwen_qwen3-4b-instruct-2507}
+      OPENAI_API_KEY_FILE: /run/hotel-openai-key
+      PILOT_AGENT_MODEL: ${PILOT_AGENT_MODEL:-gpt-4.1-mini}
       PILOT_AUTO_REVIEW: "1"
     volumes:
+      - type: bind
+        source: ${HOTEL_OPENAI_KEY_FILE:-${PILOT_STATE_DIR}/openai.key}
+        target: /run/hotel-openai-key
+        read_only: true
+        bind: {create_host_path: false}
       - ${PILOT_STATE_DIR:?Use an isolated operations state directory}/property.json:/app/config/property.json:ro
       - ${PILOT_REQUEST_ROUTING:-./config/request-routing.json}:/app/config/request-routing.json:ro
   room-202:

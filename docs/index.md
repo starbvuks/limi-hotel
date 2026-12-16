@@ -2,6 +2,8 @@
 
 This is the local home for the pilot. The lab uses synthetic stays, staff accounts and devices. Open the views on the Mac running Docker.
 
+[Founder handoff](founder-review.md) · [London multi-hotel demo](london-demo.md) · [Role contract v1](role-architecture.md) · [Open-source adoption](open-source-adoption.md)
+
 ## Try it
 
 | View | What to try |

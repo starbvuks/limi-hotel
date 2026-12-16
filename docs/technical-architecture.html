@@ -165,7 +165,7 @@
     </div>
     <div class="commit">
       <h3>Durable state and relay → guest, staff and authorized agents</h3>
-      <p>Pilot SQLite holds stays, cases, work orders, actions, observations and ordered events. <code>GET /v1/status?after=&lt;cursor&gt;&amp;wait=10</code> replays missed events. The test dashboard polls every two seconds.</p>
+      <p>Pilot PostgreSQL holds stays, cases, work orders, actions, observations and ordered events. <code>GET /v1/status?after=&lt;cursor&gt;&amp;wait=10</code> replays missed events. The test dashboard polls every two seconds.</p>
     </div>
     <p class="note"><strong>Sensor input.</strong> Room workers post room-bound observations via <code>/v1/worker/observe</code>. Temperature and door were mapped as read-only. Stale or offline state is surfaced explicitly. Entry permission comes from service policy.</p>
   </section>

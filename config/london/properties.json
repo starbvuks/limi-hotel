@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "properties": {
+    "a": {
+      "id": "london-demo-hotel-a",
+      "label": "Demo Hotel A",
+      "dashboard_port": 18811,
+      "app_subnet": "10.247.213.0/28",
+      "database_subnet": "10.247.213.16/28"
+    },
+    "b": {
+      "id": "london-demo-hotel-b",
+      "label": "Demo Hotel B",
+      "dashboard_port": 18812,
+      "app_subnet": "10.247.212.0/28",
+      "database_subnet": "10.247.212.16/28"
+    }
+  },
+  "kitchen_station": {
+    "staff_actor": "staff-kitchen",
+    "service": "kitchen_service",
+    "allowed_request": "Ask hotel kitchen staff to prepare and deliver one clearly requested item from this demo menu: still water, sparkling water or a fruit plate. No orders involving allergies, substitutions, payments, or dietary guarantees. Staff accept, prepare and mark completion manually.",
+    "menu": ["still water", "sparkling water", "fruit plate"]
+  }
+}

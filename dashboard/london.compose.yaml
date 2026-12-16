@@ -1,0 +1,4 @@
+services:
+  dashboard:
+    volumes:
+      - ${PILOT_STATE_DIR:?Set the London station state directory}/staff-kitchen.token:/run/pilot/staff-kitchen.token:ro

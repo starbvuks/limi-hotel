@@ -1,12 +1,12 @@
 ## What is running right now
 
-This console drives four containers on the pilot Mac. The harness commits free-text guest requests and uses the local Qwen model for independent review. The model chooses an available service or front desk referral. The harness validates the decision and staff complete assigned work.
+This console uses stock Node-RED and FlowFuse on the pilot Mac. The harness commits free-text guest requests and uses OpenAI tool calling for independent review. The model chooses an available service or front desk referral. The harness validates the decision and staff complete assigned work.
 
 | Service | What it executes | Where to see the evidence |
 |---|---|---|
 | FlowFuse and Node-RED | Collects UI actions, calls the harness with scoped demo grants, and refreshes views | [Guest](/hotel/guest), [Review](/hotel/review), and [Housekeeping](/hotel/housekeeping) |
-| Hotel harness | Validates stay, room, role and shift. Records cases, work orders and transitions in SQLite. Runs deadline escalation | [Live workflows](/hotel/activity) shows each recorded step. [Workspaces & tools](/hotel/workspaces) shows what context and tools a stay receives |
-| Local Qwen inference | Proposes a typed service dispatch or front desk referral after intake commits the case | [Live workflows](/hotel/activity) shows the model, tool choice, queue and case ID |
+| Hotel harness | Validates stay, room, role and shift. Records cases, work orders and transitions in PostgreSQL. Runs deadline escalation | [Live workflows](/hotel/activity) shows each recorded step. [Workspaces & tools](/hotel/workspaces) shows what context and tools a stay receives |
+| OpenAI reviewer | Proposes a typed service dispatch or front desk referral after intake commits the case | [Live workflows](/hotel/activity) shows the model, tool choice, queue and case ID |
 | Room 201 and 301 workers | Each claims lamp commands for its own room, applies the simulated state, reads it back and reports the result | [Live workflows](/hotel/activity) shows **Readback verified** after the worker reports a match |
 
 ### What drives each workflow

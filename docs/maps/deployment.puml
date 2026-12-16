@@ -43,6 +43,6 @@ API --> Boards : approved projection
 legend bottom
   Property B repeats the Property A topology, including its own room identities and gateways.
   A small hotel can co-locate all services. A larger hotel can separate device failure zones.
-  Pilot today: one Compose host, SQLite, two room workers, simulated devices by default.
+  Pilot today: one Compose host, PostgreSQL, two room workers, simulated devices by default.
 endlegend
 @enduml

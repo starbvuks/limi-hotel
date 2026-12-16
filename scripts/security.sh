@@ -17,6 +17,7 @@ compose=(docker compose --env-file "$profile" -p "$project" -f compose.yaml -f c
 
 prepare() {
   mkdir -p "$state/gateway-secrets"
+  python3 scripts/init-database.py "$state"
   bash security/pki.sh "$state"
   python3 - <<'PY'
 import os
@@ -39,7 +40,7 @@ PY
 start() {
   local tag=$1 image=$2
   export SECURITY_IMAGE=$image SECURITY_RELEASE_DIR="$state/releases/$tag"
-  for volume in harness-data ha-data; do
+  for volume in ha-data; do
     docker volume create --label "limi.owner=limi-hotel/$project" "${project}_$volume" >/dev/null || return
   done
   if grep -q -- '--confirm-tls' "$SECURITY_RELEASE_DIR/ha_bootstrap.py"; then

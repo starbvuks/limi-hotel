@@ -1,12 +1,14 @@
-"""OpenAI-compatible tool boundary for request review."""
+"""OpenAI tool boundary for model-backed hotel roles."""
 
 import json
 import os
-from urllib.error import URLError
+from pathlib import Path
+from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
-URL = os.getenv("PILOT_AGENT_URL")
-MODEL = os.getenv("PILOT_AGENT_MODEL")
+URL = "https://api.openai.com/v1/chat/completions"
+MODEL = os.getenv("PILOT_AGENT_MODEL", "gpt-4.1-mini")
+KEY_PATH = os.getenv("OPENAI_API_KEY_FILE")
 TIMEOUT = 12
 DISPATCH = "dispatch_request"
 REFER = "refer_to_front_desk"
@@ -62,6 +64,19 @@ def tool_options(schema):
     return argument, parameters["properties"][argument]["enum"]
 
 
+def api_key():
+    if KEY_PATH:
+        return Path(KEY_PATH).read_text().strip()
+    return os.getenv("OPENAI_API_KEY", "").strip()
+
+
+def enabled():
+    try:
+        return bool(api_key())
+    except OSError:
+        return False
+
+
 def propose(message, services, tools):
     body = {
         "model": MODEL,
@@ -72,14 +87,26 @@ def propose(message, services, tools):
         })}],
         "tools": list(tools.values()),
         "temperature": 0,
-        "tool_choice": "auto",
-        "max_tokens": 200,
+        "tool_choice": "required",
+        "parallel_tool_calls": False,
+        "max_completion_tokens": 500,
         "stream": False,
     }
     try:
-        request = Request(URL, json.dumps(body).encode(), {"Content-Type": "application/json"})
+        key = api_key()
+        if not key:
+            return None, "model_unavailable"
+        request = Request(URL, json.dumps(body).encode(), {
+            "Content-Type": "application/json", "Authorization": "Bearer " + key,
+        })
         with build_opener(ProxyHandler({}), NoRedirects()).open(request, timeout=TIMEOUT) as response:
             result = json.loads(response.read(65536))
+    except HTTPError as exc:
+        if exc.code in (401, 403):
+            return None, "model_credentials_rejected"
+        if exc.code == 429:
+            return None, "model_rate_limited"
+        return None, "model_unavailable"
     except (URLError, OSError):
         return None, "model_unavailable"
     except ValueError:

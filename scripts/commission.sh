@@ -41,9 +41,10 @@ case "${1:-up}" in
   up)
     mkdir -p "$state/gateway-secrets"
     python3 scripts/init-pilot.py
+    python3 scripts/init-database.py "$state"
     fixture_status=$(python3 commissioning/render_fixtures.py "$state/configuration.yaml" 201)
     "${compose[@]}" config -q
-    for volume in harness-data room-201-data room-202-data room-301-data ha-data; do
+    for volume in room-201-data room-202-data room-301-data ha-data; do
       docker volume create --label "limi.owner=limi-hotel/$project" "${project}_$volume" >/dev/null
     done
     if [[ $fixture_status == changed ]]; then
@@ -64,24 +65,20 @@ case "${1:-up}" in
   backup)
     backup="$state/backups"
     mkdir -p "$backup"
-    path="$backup/operational-$(date -u +%Y%m%dT%H%M%SZ)-$$.sqlite"
-    "${compose[@]}" exec -T harness python -c '
-from contextlib import closing
-import sqlite3, sys
-with closing(sqlite3.connect("/data/hotel.db", timeout=10)) as original, closing(sqlite3.connect(":memory:")) as copy:
-    original.backup(copy)
-    if copy.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
-        raise SystemExit("Backup integrity check failed")
-    sys.stdout.buffer.write(copy.serialize())
-' > "$path.partial"
+    path="$backup/operational-$(date -u +%Y%m%dT%H%M%SZ)-$$.pgdump"
+    "${compose[@]}" exec -T postgres pg_dump -U hotel -d hotel --format=custom --no-owner > "$path.partial"
+    "${compose[@]}" exec -T postgres pg_restore --list < "$path.partial" >/dev/null
     mv "$path.partial" "$path"
     printf '%s\n' "$path"
     ;;
   restore)
-    snapshot=${2:?Supply a commissioning database backup}
-    mkdir -p "$state/restores"
-    restored="$state/restores/operational-$(date -u +%Y%m%dT%H%M%SZ)-$$.sqlite"
-    python3 commissioning/restore.py "$snapshot" "$restored"
+    snapshot=${2:?Supply a commissioning PostgreSQL dump}
+    restored="commission_restore_$(date -u +%Y%m%d%H%M%S)_$$"
+    "${compose[@]}" exec -T postgres createdb -U hotel "$restored"
+    trap '"${compose[@]}" exec -T postgres dropdb -U hotel "$restored"' EXIT
+    "${compose[@]}" exec -T postgres pg_restore --exit-on-error --no-owner -U hotel -d "$restored" < "$snapshot"
+    "${compose[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U hotel -d "$restored" \
+      -c 'SELECT count(*) AS recovered_cases FROM cases'
     ;;
   pin)
     tag=${2:?Supply a new local release tag}

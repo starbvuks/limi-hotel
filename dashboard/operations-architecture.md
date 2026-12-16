@@ -9,9 +9,9 @@ flowchart TB
     A["Live workflows<br/>reviewer event projection"]
   end
   subgraph C["One Docker host · isolated hotel operations project"]
-    N["Node-RED + FlowFuse<br/>loopback port 18795<br/>synthetic role selected per request"]
+    N["Node-RED + FlowFuse<br/>loopback port by property<br/>synthetic role selected per request"]
     P["Hotel harness<br/>identity, model tool validation<br/>workflow rules and shift checks"]
-    D[("Harness volume<br/>SQLite hotel.db")]
+    D[("Private PostgreSQL<br/>property state and event log")]
     M["Versioned config + wiki<br/>workspaces, tools, routing, property, devices"]
     subgraph F02["Floor 02"]
       W2["Room 201 worker<br/>room-scoped lease and readback"]
@@ -22,7 +22,7 @@ flowchart TB
       V3[("301 simulator volume")]
     end
   end
-  LLM["Mac host · local Qwen inference<br/>guest request and available reviewer tools"]
+  LLM["OpenAI tool calling<br/>guest request and available reviewer tools"]
   G & R & H & A <--> N
   N <-->|"typed requests and scoped views"| P
   P <-->|"native tool call proposal · no runtime grants"| LLM
@@ -44,8 +44,8 @@ sequenceDiagram
   participant R as Reviewer worker
   actor F as Front desk
   participant API as Hotel harness
-  participant Model as Local Qwen
-  participant DB as SQLite
+  participant Model as OpenAI
+  participant DB as PostgreSQL
   actor H as Staff
   G->>API: Free text, stay token and request key
   API->>DB: Commit case, pending review and event

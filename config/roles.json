@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "workspaces": {
+    "guest": "Guest/Stay",
+    "room": "Room/Devices",
+    "staff": "Staff",
+    "hotel": "Property Operations"
+  },
+  "model_provider": "openai",
+  "roles": {
+    "guest": {
+      "workspace": "guest",
+      "kind": "human",
+      "scope": "stay",
+      "runtime_policy": "guest"
+    },
+    "intake": {
+      "workspace": "guest",
+      "kind": "workflow",
+      "scope": "authenticated stay request"
+    },
+    "reviewer_agent": {
+      "workspace": "hotel",
+      "kind": "model",
+      "scope": "pending case and allowed property services",
+      "runtime_policy": "reviewer_agent"
+    },
+    "front_desk": {
+      "workspace": "staff",
+      "kind": "human",
+      "scope": "property review queue",
+      "runtime_policy": "reviewer"
+    },
+    "service_staff": {
+      "workspace": "staff",
+      "kind": "human",
+      "scope": "property, active shift, service and floor coverage",
+      "runtime_policy": "staff"
+    },
+    "shift_supervisor": {
+      "workspace": "staff",
+      "kind": "human",
+      "scope": "property and assigned service teams"
+    },
+    "room_executor": {
+      "workspace": "room",
+      "kind": "workflow",
+      "scope": "property and one room",
+      "runtime_policy": "room"
+    },
+    "device_gateway": {
+      "workspace": "room",
+      "kind": "adapter",
+      "scope": "property and commissioned automation zone"
+    },
+    "knowledge_publisher": {
+      "workspace": "hotel",
+      "kind": "human",
+      "scope": "property and approved content areas"
+    },
+    "queue_watcher": {
+      "workspace": "hotel",
+      "kind": "workflow",
+      "scope": "property deadlines and grant lifecycle"
+    },
+    "property_operator": {
+      "workspace": "hotel",
+      "kind": "human",
+      "scope": "one property",
+      "runtime_policy": "hotel"
+    },
+    "platform_operator": {
+      "workspace": "hotel",
+      "kind": "human",
+      "scope": "approved deployment and release environment"
+    },
+    "audit_reader": {
+      "workspace": "hotel",
+      "kind": "human",
+      "scope": "explicitly approved audit scope"
+    }
+  }
+}

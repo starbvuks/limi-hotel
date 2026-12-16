@@ -8,11 +8,39 @@ x-runtime: &runtime
   labels:
     limi.owner: limi-hotel/${COMPOSE_PROJECT_NAME:-limi-hotel-pilot}
 services:
+  postgres:
+    image: ${HOTEL_POSTGRES_IMAGE:-postgres@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139}
+    environment:
+      POSTGRES_USER: hotel
+      POSTGRES_DB: hotel
+      POSTGRES_PASSWORD_FILE: /run/hotel-db-password
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - type: bind
+        source: ${PILOT_STATE_DIR:-./.pilot}/postgres.password
+        target: /run/hotel-db-password
+        read_only: true
+        bind: {create_host_path: false}
+    networks: [database]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U hotel -d hotel"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    labels:
+      limi.owner: limi-hotel/${COMPOSE_PROJECT_NAME:-limi-hotel-pilot}
   harness:
     <<: *runtime
     environment:
       PILOT_BIND: 0.0.0.0
+      HOTEL_DB_HOST: postgres
+      HOTEL_DB_PASSWORD_FILE: /run/hotel-db-password
       PILOT_WORK_DEADLINE_SECONDS: ${PILOT_WORK_DEADLINE_SECONDS:-900}
+    networks: [default, database]
+    depends_on:
+      postgres:
+        condition: service_healthy
     ports:
       - "127.0.0.1:${PILOT_PORT:-18777}:8777"
     healthcheck:
@@ -21,7 +49,7 @@ services:
       timeout: 3s
       retries: 8
     volumes:
-      - harness-data:/data
+      - ${PILOT_STATE_DIR:-./.pilot}/postgres.password:/run/hotel-db-password:ro
       - ${PILOT_STATE_DIR:-./.pilot}/identity.json:/run/pilot/identity.json:ro
   room-201:
     <<: *runtime
@@ -85,9 +113,9 @@ volumes:
   dashboard-data:
     labels:
       limi.owner: limi-hotel/${COMPOSE_PROJECT_NAME:-limi-hotel-pilot}
-  harness-data:
-    external: true
-    name: ${COMPOSE_PROJECT_NAME:-limi-hotel-pilot}_harness-data
+  postgres-data:
+    labels:
+      limi.owner: limi-hotel/${COMPOSE_PROJECT_NAME:-limi-hotel-pilot}
   room-201-data:
     external: true
     name: ${COMPOSE_PROJECT_NAME:-limi-hotel-pilot}_room-201-data
@@ -101,6 +129,10 @@ volumes:
     external: true
     name: ${COMPOSE_PROJECT_NAME:-limi-hotel-pilot}_ha-data
 networks:
+  database:
+    internal: true
+    ipam:
+      config: [{subnet: "${HOTEL_DB_SUBNET:-10.247.201.16/28}"}]
   default:
     ipam:
       config:

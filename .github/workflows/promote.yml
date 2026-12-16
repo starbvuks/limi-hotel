@@ -67,6 +67,8 @@ jobs:
           test -f "$PILOT_STATE_DIR/pki/ingress/server.key"
           test -f "$PILOT_STATE_DIR/pki/harness/server.key"
           test -f "$PILOT_STATE_DIR/pki/audit/server.key"
+          test -s "$PILOT_STATE_DIR/postgres.password"
+          test -s "$PILOT_STATE_DIR/audit-postgres.password"
           test -s "$PILOT_STATE_DIR/audit.key"
           test -s "$PILOT_STATE_DIR/audit-pseudonym.key"
           export HOTEL_CERT_REVISION

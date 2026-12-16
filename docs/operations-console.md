@@ -28,20 +28,23 @@ For shift handoff, use the dedicated role pages. Claim a Floor 02 job on the day
 
 On the Walkthrough, **Reviewer tools** shows the tools and allowed arguments sent to the model for the current case. It shows the selected service's routing rule or the referral reason returned by the model. A harness referral is labeled separately. **What happened next** shows recorded case events such as the work order opening, staff claim and completion, and a front desk referral or reply. The card updates on the dashboard's two-second refresh. Reviews created before tool recording started have no offered-tool list.
 
-The execution journal records the reviewer model, tools offered, validated selection and dispatch or referral. Request text and front desk replies are stored in SQLite and shown only through scoped case or work views. A referred case remains available until staff handle it. Room light control continues through the separate typed button and verified room-worker path.
+The execution journal records the reviewer model, tools offered, validated selection and dispatch or referral. Request text and front desk replies are stored in PostgreSQL and shown only through scoped case or work views. A referred case remains available until staff handle it. Room light control continues through the separate typed button and verified room-worker path.
 
 ## Start a clean operations profile
 
 Run the following in Bash from the pilot repository. It reuses the existing Node-RED, FlowFuse Dashboard, room worker and harness definitions.
 
-The reviewer uses an OpenAI-compatible server with native tool calling. This Mac uses `http://host.docker.internal:8098/v1/chat/completions` from Docker and model alias `qwen_qwen3-4b-instruct-2507`. Set `PILOT_AGENT_URL` and `PILOT_AGENT_MODEL` for a different local server. Use synthetic guest text on this console. Model outages preserve intake and refer cases to the front desk.
+The reviewer uses OpenAI native tool calling with `gpt-4.1-mini` by default. The Mac provisioning example copies the locally stored key directly into a private ignored file. To provide an existing protected file, set `HOTEL_OPENAI_KEY_FILE` to its absolute path and skip the Keychain line. Use synthetic guest text on this console. Model outages preserve intake and refer cases to the front desk.
 
 ```bash
 umask 077
 export COMPOSE_PROJECT_NAME=limi-hotel-operations PILOT_STATE_DIR="$PWD/.pilot/operations"
+export HOTEL_DB_SUBNET=10.247.207.16/28
 export PILOT_SUBNET=10.247.207.0/28 PILOT_DASHBOARD_PORT=18795 PILOT_WORK_DEADLINE_SECONDS=90
 export DEVICE_BACKEND=simulator
 python3 scripts/init-pilot.py
+python3 scripts/init-database.py "$PILOT_STATE_DIR"
+security find-generic-password -s api/openai/limi-demo-stack -w > "$PILOT_STATE_DIR/openai.key"
 jq '.rooms |= with_entries(select(.key == "201" or .key == "301"))' \
   config/property.json > "$PILOT_STATE_DIR/property.json"
 jq -L dashboard --rawfile overview dashboard/operations-overview.md \
@@ -51,7 +54,7 @@ jq -L dashboard --rawfile overview dashboard/operations-overview.md \
    --rawfile build dashboard/operations-build.md \
    -f dashboard/operations.jq dashboard/flows.json > "$PILOT_STATE_DIR/flows.json"
 chmod 644 "$PILOT_STATE_DIR/"{flows,property}.json
-for volume in harness-data room-201-data room-301-data; do
+for volume in room-201-data room-301-data; do
   docker volume create --label "limi.owner=limi-hotel/$COMPOSE_PROJECT_NAME" \
     "${COMPOSE_PROJECT_NAME}_$volume" >/dev/null
 done
