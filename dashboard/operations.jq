@@ -4,6 +4,8 @@
 (.[] | select(.id == "work-open")) as $table |
 (.[] | select(.id == "guest-display")) as $change |
 (.[] | select(.id == "review-work-read")) as $reader |
+(.[] | select(.id == "towels-call")) as $towels |
+(.[] | select(.id == "towels-if")) as $guest_gate |
 
 def page($id; $name; $path; $icon; $order):
   $page + {id: $id, name: $name, path: $path, icon: $icon, order: $order};
@@ -30,6 +32,10 @@ def read($id; $path; $auth):
   ]};
 
 def workflow_stages: {
+  "agent.started": ["Choosing a tool", "Guest intake · model", "Guest intake"],
+  "agent.tool_selected": ["Tool and arguments validated", "Harness · tool validation", "Guest intake"],
+  "agent.case_created": ["Awaiting review", "Guest intake · case submitted", "Towel request"],
+  "agent.no_action": ["No case created", "Harness · intake ended", "Guest intake"],
   "case.received": ["Awaiting review", "Guest · button", "Towel request"],
   "work.queued": ["Waiting for staff", "Reviewer · Dispatch", "Towel request"],
   "work.claimed": ["Claimed by staff", "Housekeeping · Claim", "Towel request"],
@@ -52,12 +58,14 @@ map(
   elif .id == "handoffs" then .order = 3
   elif .id == "active-work" then .order = 4
   elif .id == "claims" or .id == "staff-incoming" then .width = 6
+  elif .id == "services" or .id == "progress" then .order += 1
+  elif .id == "save-guest" or .id == "clear-stay" or .id == "expired" then .wires[0] += ["ops-agent-reset"]
   elif .id == "guest-ready" then .wires[0] += ["ops-context-read"]
   elif .id == "empty-guest" then .wires[0] += ["ops-context-table"]
   elif .id == "guest-history" then .columns += [{key: "id", title: "Case ID", type: "text", keyType: "key", align: "start", width: ""}]
   elif .id == "guest-display" then .rules[0].to |= sub("\"quantity\":"; "\"id\":id,\"quantity\":")
   elif .id == "refresh" then .wires[0] += ["ops-health-read"]
-  elif .id == "http-result" or .id == "report-error" then .wires[-1] += ["ops-health-guard"]
+  elif .id == "http-result" or .id == "report-error" then .wires[-1] += ["ops-health-guard", "ops-agent-error"]
   elif .id == "review-read" then
     (.rules[] | select(.p == "url")) |=
       (.to = "\"http://harness:8777/v1/status?after=\" & ($flowContext(\"opsCursor\") ? $flowContext(\"opsCursor\") : 0)")
@@ -69,10 +77,11 @@ map(
       {t: "eq", v: "ops-hotel-wiki-read", vt: "str"},
       {t: "eq", v: "ops-room-wiki-read", vt: "str"},
       {t: "eq", v: "ops-health-read", vt: "str"},
+      {t: "eq", v: "ops-agent-intake", vt: "str"},
       $fallback
     ] |
     .wires[-1] = ["ops-context-guard"] |
-    .wires += [["ops-hotel-wiki-copy"], ["ops-room-wiki-copy"], ["ops-health-ready"], ["action-notice"]] |
+    .wires += [["ops-hotel-wiki-copy"], ["ops-room-wiki-copy"], ["ops-health-ready"], ["ops-agent-snapshot"], ["action-notice"]] |
     .outputs = (.rules | length)
   else . end
 ) +
@@ -94,6 +103,7 @@ map(
   group("ops-wiki-room-group"; "Room wiki"; "ops-workspaces"; 6; 4),
   group("ops-storage-group"; "Storage, recovery and release"; "ops-data"; 12; 1),
   group("ops-build-group"; "Pilot scope and remaining work"; "ops-build"; 12; 1),
+  group("ops-agent-group"; "Guest intake agent"; "guest-page"; 12; 2),
   markdown("ops-start"; "ops-start-group"; $overview),
   markdown("ops-system-doc"; "ops-systems-group"; $architecture),
   markdown("ops-workspace-doc"; "ops-roles-group"; $workspaces),
@@ -101,14 +111,46 @@ map(
   markdown("ops-build-doc"; "ops-build-group"; $build),
   (markdown("ops-health"; "ops-now-group"; "### {{ msg.payload || 'Connecting to the harness…' }}") | .order = 1),
   (markdown("ops-cases"; "ops-now-group"; "- **{{ msg.payload?.review ?? '—' }}** awaiting review\n- **{{ msg.payload?.progress ?? '—' }}** in progress\n- **{{ msg.payload?.complete ?? '—' }}** completed") | .order = 2),
-  markdown("ops-tracker-help"; "ops-tracker-group"; "A human triggers each guest, review and housekeeping step. The harness applies the rules, and a room worker executes lamp commands. **No model agents are running in this pilot.** Make a request in [Guest](/hotel/guest), then copy its workflow ID below into the Execution journal search."),
+  markdown("ops-tracker-help"; "ops-tracker-group"; "The free-text form in [Guest](/hotel/guest) runs the intake model. The harness validates its tool call and creates a case for human review. A room worker executes lamp commands. Copy a workflow ID below into the Execution journal search."),
   (table("ops-tracker"; "ops-tracker-group"; [["room","Room"],["kind","Workflow"],["stage","Latest recorded step"],["actor","Triggered by"],["root","Workflow ID"]]) | .order = 2 | .maxrows = 5),
-  markdown("ops-events-help"; "ops-events-group"; "The latest 40 committed events, newest first. Search a case ID to follow review and staff work, or an action ID to follow a lamp command through readback. A `tool.trace` row records deterministic tool handling. See [Build status](/hotel/build) for the integrations still to build."),
+  markdown("ops-events-help"; "ops-events-group"; "The latest 40 committed events, newest first. Search a case ID to see the intake model, validated tool and arguments, and subsequent staff work. Search a run ID when no case was created, or an action ID for lamp readback. A `tool.trace` row records harness tool handling."),
   (table("ops-events"; "ops-events-group"; [["seq","Seq"],["time","UTC"],["room","Room"],["event","Event"],["actor","Triggered by"],["operation","Operation ID"],["related","Related case ID"],["evidence","Evidence"]]) | .order = 2),
   (markdown("ops-context-help"; "ops-context-group"; "Check in on Guest to see the harness’s current area, allowed tools and read-only sensor values for that stay. Checking out clears the view.") | .order = 1),
   (table("ops-context-table"; "ops-context-group"; [["kind","Type"],["name","Contract"],["value","Value or result"],["quality","Freshness"]]) | .order = 2),
   markdown("ops-hotel-wiki"; "ops-wiki-hotel-group"; "{{ msg.payload || 'Loading the hotel wiki from the harness…' }}"),
   markdown("ops-room-wiki"; "ops-wiki-room-group"; "{{ msg.payload || 'Loading the room wiki from the harness…' }}"),
+  markdown("ops-agent-help"; "ops-agent-group"; "Ask for towels in your own room, for example **Could we get three clean towels?** Use demo text. See the tool choice and result in [Live workflows](/hotel/activity)."),
+  {id: "ops-agent-form", type: "ui-form", z: "hotel", name: "Free-text intake", group: "ops-agent-group",
+   order: 2, width: 0, height: 0, label: "", options: [{label: "Your request", key: "message", type: "text", required: true}],
+   formValue: {message: ""}, submit: "Send to intake", cancel: "Clear", resetOnSubmit: true, passthru: false,
+   topic: "", topicType: "str", dropdownOptions: [], x: 160, y: 1310, wires: [["ops-agent-gate"]]},
+  (markdown("ops-agent-feedback"; "ops-agent-group"; "{{ msg.payload || '' }}") | .order = 3),
+  ($guest_gate + {id: "ops-agent-gate", name: "Require an active guest stay for intake",
+    x: 390, y: 1310, rules: [{t: "true"}, {t: "else"}], outputs: 2, wires: [["ops-agent-call"], ["ops-agent-no-stay"]]}),
+  ($towels + {id: "ops-agent-call", name: "Run the intake model through the harness", x: 680, y: 1310,
+    wires: [["authorize", "ops-agent-wait"]]} |
+    (.rules[] | select(.p == "call")).to = "ops-agent-intake" |
+    (.rules[] | select(.p == "url")) |= (.to = "http://harness:8777/v1/agent/intake" | .tot = "str") |
+    (.rules[] | select(.p == "body")).to = "{\"message\":payload.message,\"key\":_msgid}" |
+    .rules += [{t: "set", p: "sessionId", pt: "msg", to: "$flowContext(\"guest\",\"stay\").stay", tot: "jsonata"},
+      {t: "set", p: "requestTimeout", pt: "msg", to: "16000", tot: "num"}]),
+  {id: "ops-agent-snapshot", type: "switch", z: "hotel", name: "Show only the current stay’s intake result",
+    property: "call = \"ops-agent-intake\" and $exists(sessionId) and sessionId = $flowContext(\"guest\",\"stay\").stay",
+    propertyType: "jsonata", rules: [{t: "true"}], checkall: "false", outputs: 1, x: 410, y: 1350,
+    wires: [["ops-agent-result"]]},
+  {id: "ops-agent-error", type: "switch", z: "hotel", name: "Show intake errors for the current stay",
+    property: "call = \"ops-agent-intake\" and $exists(sessionId) and sessionId = $flowContext(\"guest\",\"stay\").stay",
+    propertyType: "jsonata", rules: [{t: "true"}], checkall: "false", outputs: 1, x: 405, y: 1390,
+    wires: [["ops-agent-transport"]]},
+  output("ops-agent-no-stay"; "Explain that a stay is required"; "\"Check in to Room 201 or 301 before sending a request.\""; "ops-agent-feedback"),
+  output("ops-agent-reset"; "Clear intake feedback when the stay changes"; "\"\""; "ops-agent-feedback"),
+  output("ops-agent-wait"; "Show that the intake model is working"; "\"Intake is choosing a tool…\""; "ops-agent-feedback"),
+  output("ops-agent-transport"; "Show intake availability safely";
+    "payload.error = \"agent_busy\" ? \"Intake is already working on a request. Wait and try again if needed.\" : payload.error = \"message_required\" ? \"Enter a request of up to 500 characters.\" : \"Intake could not confirm the result. Check **Your requests** before trying again.\"";
+    "ops-agent-feedback"),
+  (output("ops-agent-result"; "Show the committed result of model intake";
+    "payload.case ? \"**Awaiting review** · \" & $string(payload.quantity) & (payload.quantity = 1 ? \" towel\" : \" towels\") & \" · Case ` \" & payload.case & \" `\" : payload.outcome = \"running\" ? \"Intake is still running. Check Live workflows. Run `\" & payload.run & \"`\" : (payload.outcome = \"model_unavailable\" ? \"The intake model is unavailable. No case was created.\" : payload.outcome = \"no_supported_tool\" ? \"No case was created. This intake handles towel requests for your current room.\" : \"No case was created. See Live workflows for the recorded outcome.\") & \" Run `\" & payload.run & \"`\"";
+    "ops-agent-feedback")),
   (read("ops-context-read"; "/v1/context"; "guest") |
     .rules += [{t: "set", p: "sessionId", pt: "msg", to: "$flowContext(\"guest\",\"stay\").stay", tot: "jsonata"}]),
   read("ops-health-read"; "/health"; "public"),
@@ -134,7 +176,7 @@ map(
     "{\"review\":$count(payload.cases[status = \"received\"]),\"progress\":$count(payload.cases[status = \"in_progress\"]),\"complete\":$count(payload.cases[status = \"completed\"])}";
     "ops-cases"),
   (output("ops-events-cursor"; "Advance the event cursor and retain recent rows";
-    "($old := $flowContext(\"opsCursor\") ? $flowContext(\"opsCursor\") : 0; $prior := $flowContext(\"opsEvents\") ? $flowContext(\"opsEvents\") : []; $new := [payload.events[seq > $old].{\"seq\":seq,\"time\":$fromMillis($floor(at * 1000), \"[H01]:[m01]:[s01]\"),\"room\":room ? room : \"Property\",\"event\":kind,\"operation\":data.id ? data.id : data.operation,\"related\":data.case,\"evidence\":data.outcome ? data.outcome & (data.tool ? \" · \" & data.tool : \"\") : $exists(data.verified) ? (data.verified ? \"Verified · \" : \"Unconfirmed · \") & $string(data.observed) : data.phase ? data.phase : data.reason}]; $all := $append($prior, $new); [$all[[$max([0, $count($all) - 40])..($count($all) - 1)]]])";
+    "($old := $flowContext(\"opsCursor\") ? $flowContext(\"opsCursor\") : 0; $prior := $flowContext(\"opsEvents\") ? $flowContext(\"opsEvents\") : []; $new := [payload.events[seq > $old].{\"seq\":seq,\"time\":$fromMillis($floor(at * 1000), \"[H01]:[m01]:[s01]\"),\"room\":room ? room : \"Property\",\"event\":kind,\"operation\":data.id ? data.id : data.operation,\"related\":data.case,\"evidence\":kind = \"agent.tool_selected\" ? data.tool & \" · quantity \" & $string(data.quantity) & \" · \" & data.model : kind = \"agent.started\" ? data.model : data.outcome ? data.outcome & (data.tool ? \" · \" & data.tool : \"\") : $exists(data.verified) ? (data.verified ? \"Verified · \" : \"Unconfirmed · \") & $string(data.observed) : data.phase ? data.phase : data.reason}]; $all := $append($prior, $new); [$all[[$max([0, $count($all) - 40])..($count($all) - 1)]]])";
     "ops-label-events") |
     .rules = ([{t: "set", p: "receivedCursor", pt: "msg", to: "payload.cursor", tot: "msg"}] + .rules + [
       {t: "set", p: "opsEvents", pt: "flow", to: "payload", tot: "msg"},
@@ -148,8 +190,9 @@ map(
         $labels := $lookup($steps, event);
         $operation := operation;
         $case := related ? related : $events[operation = $operation and $exists(related)][0].related;
+        $actor := event = \"case.received\" and $exists($events[event = \"agent.case_created\" and related = $operation][0]) ? \"Guest intake · case submitted\" : $labels[1];
         $merge([$, {\"related\":$case,\"root\":$case ? $case : $operation,
-          \"stage\":$labels[0],\"actor\":$labels[1] ? $labels[1] : \"Harness · journal\",\"kind\":$labels[2]}])
+          \"stage\":$labels[0],\"actor\":$actor ? $actor : \"Harness · journal\",\"kind\":$labels[2]}])
       )])");
     "ops-events") | .wires[0] += ["ops-latest-workflow"]),
   output("ops-latest-workflow"; "Keep the latest stage for each visible workflow";

@@ -10,7 +10,7 @@ flowchart TB
   end
   subgraph C["One Docker host · isolated hotel operations project"]
     N["Node-RED + FlowFuse<br/>loopback port 18795<br/>synthetic role selected per request"]
-    P["Hotel harness<br/>identity, status, deterministic routing<br/>workflow rules and shift checks"]
+    P["Hotel harness<br/>identity, model tool validation<br/>workflow rules and shift checks"]
     D[("Harness volume<br/>SQLite hotel.db")]
     M["Versioned config + wiki<br/>workspace, tools, property, devices"]
     subgraph F02["Floor 02"]
@@ -22,8 +22,10 @@ flowchart TB
       V3[("301 simulator volume")]
     end
   end
+  LLM["Mac host · local Qwen inference<br/>guest text and one tool schema"]
   G & R & H & A <--> N
   N <-->|"typed requests and scoped views"| P
+  P <-->|"native tool call proposal · no runtime grants"| LLM
   P <-->|"transactional state and ordered events"| D
   M -->|"bound context and routing rules"| P
   P <-->|"201 commands, results, observations"| W2
@@ -41,10 +43,16 @@ sequenceDiagram
   actor G as Guest
   participant R as Reviewer
   participant API as Hotel harness
+  participant Model as Local Qwen
   participant DB as SQLite
   actor H as Housekeeping
-  G->>API: case.submit · stay token + request key
+  G->>API: Free text · stay token + request key
+  API->>DB: Record agent.started
+  API->>Model: Guest text + native towel tool schema
+  Model-->>API: Proposed tool and quantity
+  API->>API: Validate tool, quantity and active stay
   API->>DB: Create case and case.received atomically
+  API->>DB: Link agent run to case
   R->>API: case.approve · independent reviewer role
   API->>DB: Link one work order and record work.queued
   H->>API: work.list · active shift and floor grant

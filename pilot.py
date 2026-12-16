@@ -8,11 +8,12 @@ from pathlib import Path
 import secrets
 import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from threading import Thread
+from threading import BoundedSemaphore, Thread
 from time import monotonic, sleep, time
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
+import agent_intake
 from security.transport import SECURE, TLSServer, principal, protect
 
 if SECURE:
@@ -29,6 +30,7 @@ WORKSPACES = json.loads((ROOT / "config/workspaces.json").read_text())["workspac
 IDENTITY = Path(os.getenv("PILOT_IDENTITY", "/run/pilot/identity.json"))
 DB = Path(os.getenv("PILOT_DB", "/data/hotel.db"))
 WORK_DEADLINE = int(os.getenv("PILOT_WORK_DEADLINE_SECONDS", PROPERTY["escalate_after_seconds"]))
+AGENT_SLOT = BoundedSemaphore()
 
 SCHEMA = """
 PRAGMA journal_mode=WAL;
@@ -57,6 +59,10 @@ CREATE TABLE IF NOT EXISTS actions (
 CREATE TABLE IF NOT EXISTS observations (room TEXT PRIMARY KEY, data TEXT);
 CREATE TABLE IF NOT EXISTS events (
   seq INTEGER PRIMARY KEY AUTOINCREMENT, stay TEXT, room TEXT, kind TEXT, data TEXT, at REAL
+);
+CREATE TABLE IF NOT EXISTS agent_runs (
+  id TEXT PRIMARY KEY, stay TEXT, request_key TEXT, started REAL, result TEXT,
+  UNIQUE(stay, request_key)
 );
 """
 
@@ -523,6 +529,62 @@ def dispatch(db, method, path, query, body, header, peer=None, audit_actor=None)
     raise Problem(404, "endpoint_not_found")
 
 
+def finish_agent_run(db, run, stay, room, outcome, **details):
+    result = {"run": run, "outcome": outcome, **details}
+    event = "agent.case_created" if "case" in details else "agent.no_action"
+    mark(db, event, {"id": run, "outcome": outcome, **details}, stay, room)
+    db.execute("UPDATE agent_runs SET result=? WHERE id=?", (json.dumps(result), run))
+    return result
+
+
+def run_agent_intake(db, body, authorization):
+    need(not SECURE and agent_intake.URL and agent_intake.MODEL, 404, "agent_not_configured")
+    _, role, room, stay = authenticate(db, authorization)
+    scope(role, "guest")
+    room_scope(body, room)
+    tool = "case.submit"
+    need(tool in WORKSPACES["guest"]["tools"], 403, "tool_not_allowed")
+    key = key_from(body)
+    message = body.get("message")
+    need(isinstance(message, str) and 0 < len(message.strip()) <= 500, 400, "message_required")
+    need(AGENT_SLOT.acquire(blocking=False), 503, "agent_busy")
+    try:
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            authenticate(db, authorization)
+            prior = db.execute("SELECT * FROM agent_runs WHERE stay=? AND request_key=?", (stay, key)).fetchone()
+            if prior:
+                if prior["result"]:
+                    return json.loads(prior["result"])
+                if time() - prior["started"] < agent_intake.TIMEOUT + 8:
+                    return {"run": prior["id"], "outcome": "running"}
+                return finish_agent_run(db, prior["id"], stay, room, "interrupted")
+            run = new_id()
+            db.execute("INSERT INTO agent_runs VALUES(?,?,?,?,NULL)", (run, stay, key, time()))
+            mark(db, "agent.started", {"id": run, "model": agent_intake.MODEL}, stay, room)
+
+        fields = TOOLS["tools"][tool]["fields"]
+        outcome, quantity = agent_intake.propose(message.strip(), fields["quantity"])
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            if outcome == "tool_selected":
+                mark(db, "agent.tool_selected",
+                     {"id": run, "tool": tool, "quantity": quantity,
+                      "model": agent_intake.MODEL, "tool_version": TOOLS["version"],
+                      "context_version": TOOLS["context_version"]}, stay, room)
+                try:
+                    case = dispatch(db, "POST", TOOLS["tools"][tool]["path"], {},
+                                    {"kind": "towels", "quantity": quantity, "key": f"agent-{run}"},
+                                    authorization)
+                except Problem as exc:
+                    outcome = exc.reason
+                else:
+                    return finish_agent_run(db, run, stay, room, "case_created", case=case["id"], quantity=quantity)
+            return finish_agent_run(db, run, stay, room, outcome)
+    finally:
+        AGENT_SLOT.release()
+
+
 class Handler(BaseHTTPRequestHandler):
     def setup(self):
         super().setup()
@@ -545,23 +607,10 @@ class Handler(BaseHTTPRequestHandler):
             need(0 <= size <= 8192, 413, "payload_too_large")
             body = json.loads(self.rfile.read(size)) if self.command == "POST" and size else {}
             need(isinstance(body, dict), 400, "object_required")
-            with db:
-                if self.command == "POST":
-                    db.execute("BEGIN IMMEDIATE")
-                if SECURE and self.command == "POST" and path.path.startswith("/v1/security/") and path.path != "/v1/security/renew":
-                    if peer == "registrar":
-                        audit_actor.update(role="registrar")
-                    try:
-                        result = staff_identity.handle(db, path.path, body, peer, STAFF)
-                        actor = body["actor"]
-                        audit_actor.update(role=audit_actor.get("role", STAFF[actor]), actor=actor)
-                    except staff_identity.IdentityError as exc:
-                        code, result = exc.status, {"error": exc.reason}
-                else:
-                    result = dispatch(db, self.command, path.path, parse_qs(path.query), body,
-                                      self.headers.get("Authorization", ""), peer, audit_actor)
-                if SECURE:
-                    audit.record(db, self.command, path.path, code, **audit_actor)
+            if self.command == "POST" and path.path == "/v1/agent/intake":
+                result = run_agent_intake(db, body, self.headers.get("Authorization", ""))
+            else:
+                code, result = self.handle_workflow(db, path, body, peer, audit_actor)
         except Problem as exc:
             code, result = exc.status, {"error": exc.reason}
             if code in (401, 403):
@@ -585,6 +634,27 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def handle_workflow(self, db, path, body, peer, audit_actor):
+        code = 200
+        with db:
+            if self.command == "POST":
+                db.execute("BEGIN IMMEDIATE")
+            if SECURE and self.command == "POST" and path.path.startswith("/v1/security/") and path.path != "/v1/security/renew":
+                if peer == "registrar":
+                    audit_actor.update(role="registrar")
+                try:
+                    result = staff_identity.handle(db, path.path, body, peer, STAFF)
+                    actor = body["actor"]
+                    audit_actor.update(role=audit_actor.get("role", STAFF[actor]), actor=actor)
+                except staff_identity.IdentityError as exc:
+                    code, result = exc.status, {"error": exc.reason}
+            else:
+                result = dispatch(db, self.command, path.path, parse_qs(path.query), body,
+                                  self.headers.get("Authorization", ""), peer, audit_actor)
+            if SECURE:
+                audit.record(db, self.command, path.path, code, **audit_actor)
+        return code, result
+
     def log_message(self, *_):
         pass
 
@@ -593,6 +663,9 @@ def main():
     DB.parent.mkdir(parents=True, exist_ok=True)
     with connect() as db:
         db.executescript(SCHEMA)
+        for run in db.execute("""SELECT a.id,a.stay,s.room FROM agent_runs a
+                                JOIN stays s ON s.id=a.stay WHERE a.result IS NULL""").fetchall():
+            finish_agent_run(db, run["id"], run["stay"], run["room"], "interrupted")
         if SECURE:
             if "session_expires" not in {row["name"] for row in db.execute("PRAGMA table_info(stays)")}:
                 db.execute("ALTER TABLE stays ADD COLUMN session_expires REAL")

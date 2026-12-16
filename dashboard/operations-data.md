@@ -5,6 +5,7 @@
 | Stay, case, work, claim, handoff and shift clock | Harness SQLite at `/data/hotel.db`, volume `limi-hotel-operations_harness-data` | The harness authorizes transitions and commits state before the clients see it. |
 | Action queue, lease and observed state | Harness SQLite `actions` and `observations` | A room worker polls its own queue and reports actual observations. The guest gets the scoped context. |
 | Events and tool decisions | SQLite `events` with increasing sequence IDs | Guest queries are filtered to one stay. Reviewer queries drive Live workflows. The console caches the latest 40 projected rows in memory and catches up from the durable cursor source after a restart. |
+| Guest model runs | SQLite `agent_runs` and linked `events` | The request key and safe result support retries. The journal records the model alias, validated quantity and case or outcome. Raw guest text and model replies are discarded by the harness. |
 | Room simulator state | Each room’s `/data/light.json`, separate 201 and 301 volumes | Room workers persist the desired simulated lamp and read it back. A commissioned Home Assistant installation would own actual device state. |
 | Dashboard session | Node-RED local context in a separate dashboard volume | Keeps the single test stay across a dashboard restart. Checkout drops the session and closes it in the harness. |
 | Synthetic grants | Git-ignored `.pilot/operations` files, mounted read-only for the services that need them | Node-RED sends each credential server-side. The browser receives scoped outcomes. |

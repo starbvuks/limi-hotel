@@ -5,7 +5,7 @@ Test Rooms **201** and **301** from one browser. The console uses synthetic stay
 | Step | Where | What you should see |
 |---|---|---|
 | 1. Start a stay | [Guest](/hotel/guest) → **Check in · 201** | A stay is scoped to Room 201 on Floor 02. |
-| 2. Submit a request | **Request 2 towels** | A case ID appears with **Received · awaiting review**. |
+| 2. Run the intake agent | In **Guest intake agent**, enter **Could we get three clean towels?** and select **Send to intake** | A case ID appears with **Awaiting review**. Search that ID in **Live workflows** to see the model, tool choice and quantity. |
 | 3. Release work | [Review](/hotel/review) → **Dispatch** | The reviewer creates a work order in Floor 02 housekeeping. |
 | 4. Fulfil it | [Housekeeping](/hotel/housekeeping) → **Day · Floor 02** → **Claim**, then **Complete** | The guest sees **Completed**. Day Floor 03 cannot claim the job. |
 | 5. Change rooms | **Check out**, then **Check in · 301** | Repeat on Floor 03. The previous stay’s controls are revoked. |
