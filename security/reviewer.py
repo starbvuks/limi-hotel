@@ -1,6 +1,7 @@
 """Submit OpenAI tool proposals over the dedicated property review interface."""
 import json
 import logging
+import os
 from time import sleep
 from urllib.error import HTTPError
 from urllib.request import Request
@@ -11,9 +12,11 @@ from security.transport import client_opener
 
 def main():
     client = client_opener()
+    port = os.getenv("HOTEL_LOCAL_HARNESS_PORT")
+    endpoint = f"https://127.0.0.1:{int(port)}" if port else "https://harness:8777"
 
     def call(action, payload):
-        request = Request("https://harness:8777/internal/review/" + action,
+        request = Request(endpoint + "/internal/review/" + action,
                           json.dumps(payload).encode(), {"Content-Type": "application/json"})
         with client.open(request, timeout=5) as response:
             return json.load(response)

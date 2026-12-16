@@ -28,6 +28,8 @@ PROPERTY = json.loads(Path(os.getenv("PILOT_PROPERTY_FILE", ROOT / "config/prope
 NAMED_IDENTITY = SECURE and os.getenv("HOTEL_NAMED_IDENTITY") == "1"
 if NAMED_IDENTITY:
     from security import registration
+    if os.getenv("HOTEL_WORKSPACE_PROPERTY", PROPERTY["property"]) != PROPERTY["property"]:
+        raise ValueError("Workspace property does not match the deployment")
 
 STAFF = {"operator": "operator", "reviewer": "reviewer", **dict.fromkeys(PROPERTY["staff"], "staff")}
 TOOLS = json.loads((ROOT / "config/tools.json").read_text())
@@ -269,8 +271,15 @@ def approve_case(db, case):
     return {"id": work, "status": "queued"}
 
 
-def services_for(room):
-    return {name: route for name, route in ROUTING["services"].items() if queue_for(room, route)}
+def services_for(db, room):
+    # Availability is checked at offer and again when committing the selection.
+    routes = {name: route for name, route in ROUTING["services"].items() if queue_for(room, route)}
+    if any("hours" in route for route in routes.values()):
+        phase = one(db, "SELECT phase FROM property_clock WHERE id=1")["phase"]
+        minute = PROPERTY["rehearsal_clock"][phase]
+        routes = {name: route for name, route in routes.items()
+                  if "hours" not in route or on_shift({"shifts": route["hours"]}, minute)}
+    return routes
 
 
 def queue_for(room, route):
@@ -322,7 +331,7 @@ def claim_review(db):
                    (lease, now + agent_review.TIMEOUT + 15, row["id"]))
         services = {}
         if agent_review.DISPATCH in REVIEW_TOOLS:
-            services = {key: route["description"] for key, route in services_for(row["room"]).items()}
+            services = {key: route["description"] for key, route in services_for(db, row["room"]).items()}
         issue = None
         if agent_review.REFER not in REVIEW_TOOLS:
             issue = "tool_not_allowed"
@@ -360,14 +369,14 @@ def finish_review(db, case, tool, value):
             argument, _ = agent_review.tool_options(case["tools"][tool])
             selection = {"tool": tool, "argument": argument, "value": value}
             if tool == agent_review.DISPATCH:
-                trace["service_rule"] = case["services"][value]
+                trace["service_rule"] = case["services"].get(value, "Service no longer available")
             trace.update(state="selected", selected=selection)
             mark(db, "review.tool_selected", {"case": case["id"], **selection}, case["stay"], case["room"])
         else:
             trace.update(state="fallback", issue=value)
         save_review_trace(db, case["id"], trace)
         if tool == agent_review.DISPATCH:
-            route = services_for(case["room"]).get(value)
+            route = services_for(db, case["room"]).get(value)
             if route and tool in REVIEW_TOOLS:
                 dispatch_review(db, case, value, route, tool)
                 return True
@@ -434,6 +443,7 @@ def work_cards(db, actor, role):
                 card["actions"] = [] if card["handoff_to"] else ["complete"]
             else:
                 continue
+        card["completion"] = ROUTING["services"].get(card["service"], {}).get("completion")
         cards.append(card)
     return {"property": PROPERTY["property"], "cards": cards, "phase": shifts["phase"], "clock": shifts["clock"],
             "coverage": shifts["staff"].get(actor) if role == "staff" else shifts["staff"]}
@@ -455,7 +465,8 @@ def handoff(db, task, target, floor):
 
 def change_work(db, actor, role, work, action, body):
     scope(role, "reviewer" if action == "handoff" else "staff")
-    need(body.get("property", PROPERTY["property"]) == PROPERTY["property"], 403, "property_scope_denied")
+    default = None if os.getenv("HOTEL_WORKSPACE_PROPERTY") else PROPERTY["property"]
+    need(body.get("property", default) == PROPERTY["property"], 403, "property_scope_denied")
     task = one(db, """SELECT w.*,c.stay,c.room,r.service,h.target AS handoff_to FROM work w
         JOIN cases c ON c.id=w.case_id LEFT JOIN handoffs h ON h.work_id=w.id
         LEFT JOIN request_reviews r ON r.case_id=c.id
@@ -469,6 +480,7 @@ def change_work(db, actor, role, work, action, body):
     staff_scope(shifts, actor, floor)
     need(shifts["staff"][actor].get("profile", actor) in service_staff(task["service"]), 403, "service_scope_denied")
     status = task["status"]
+    rule = None
     if action == "claim":
         if task["assignee"] == actor and status == "claimed":
             return {"status": status}
@@ -488,11 +500,16 @@ def change_work(db, actor, role, work, action, body):
         if status == "completed":
             return {"status": status}
         need(task["handoff_to"] is None, 409, "handoff_pending")
+        rule = ROUTING["services"].get(task["service"], {}).get("completion")
+        need(not rule or body.get("confirmation") == rule, 409, "completion_confirmation_required")
         db.execute("UPDATE work SET status='completed' WHERE id=%s", (work,))
         db.execute("UPDATE cases SET status='completed' WHERE id=%s", (task["case_id"],))
         trace(db, "work.complete", "staff_confirmed", task["stay"], task["room"], task["case_id"])
         event, status = "work.completed", "completed"
-    mark(db, event, {"id": work, "case": task["case_id"], "staff": actor}, task["stay"], task["room"])
+    evidence = {"id": work, "case": task["case_id"], "staff": actor, "policy": REVIEW_POLICY}
+    if rule:
+        evidence["confirmation"] = rule
+    mark(db, event, evidence, task["stay"], task["room"])
     return {"status": status}
 
 
@@ -524,7 +541,7 @@ def request_history(db, stay):
           THEN (e.data::jsonb->>'queue') END AS queue
         FROM events e LEFT JOIN work w ON e.kind='work.escalated' AND w.id=(e.data::jsonb->>'id')
         WHERE e.stay=%s AND e.kind IN ('review.dispatched','review.referred','review.resolved',
-          'work.claimed','work.completed','work.escalated','work.handoff_requested',
+          'work.claimed','work.completed','work.requeued','work.escalated','work.handoff_requested',
           'work.handoff_accepted','case.cancelled') ORDER BY e.seq""", (stay,))
     history = {}
     for row in rows:
@@ -563,7 +580,7 @@ def status(db, role, stay, query, person=None):
         cases = db.execute(sql + " ORDER BY c.created", params)
     else:
         rows = db.execute("SELECT seq,kind,data,at,room FROM events WHERE seq>%s ORDER BY seq LIMIT 100", (after,))
-        cases = [{**dict(row), "available_services": list(services_for(row["room"]))}
+        cases = [{**dict(row), "available_services": list(services_for(db, row["room"]))}
                  for row in db.execute("""SELECT c.id,c.room,c.quantity,c.status,r.message AS request,
                      r.state AS review,r.reason,r.queue,r.service,a.message AS response FROM cases c
                      LEFT JOIN request_reviews r ON r.case_id=c.id
@@ -661,6 +678,8 @@ def manage_identity(db, method, path, body, header, role):
                 db.execute("DELETE FROM handoffs WHERE work_id=%s", (task["id"],))
                 mark(db, "work.requeued", {"id": task["id"], "case": task["case_id"], "reason": "staff_revoked"},
                      task["stay"], task["room"])
+            # A revoked recipient cannot accept a pending handoff. Keep the current owner.
+            db.execute("DELETE FROM handoffs WHERE target=%s", (staff,))
             mark(db, "identity.staff_revoked", {"principal": staff})
             return {"revoked": True}
         if operation == "guest/invite":
@@ -709,7 +728,7 @@ def dispatch(db, method, path, query, body, header, peer=None, audit_actor=None)
              400, "invalid_review_result")
         need(tool is not None or value in agent_review.FAILURES or value == review_trace["issue"],
              400, "invalid_review_result")
-        services = {key: route["description"] for key, route in services_for(case["room"]).items()}
+        services = {key: route["description"] for key, route in services_for(db, case["room"]).items()}
         if tool == agent_review.DISPATCH and review_trace.get("policy") == REVIEW_POLICY:
             need(value in services, 409, "service_unavailable")
         tools = agent_review.review_tools(services)
@@ -736,7 +755,8 @@ def dispatch(db, method, path, query, body, header, peer=None, audit_actor=None)
     if audit_actor is not None:
         audit_actor.update(role=role, actor=actor if role in STAFF.values() else None)
     if NAMED_IDENTITY and path.startswith("/v1/identity/"):
-        audit_actor["operation"] = "identity." + path.removeprefix("/v1/identity/").replace("/", ".")
+        operation = "identity." + path.removeprefix("/v1/identity/").replace("/", ".")
+        audit_actor["operation"] = operation if operation in audit.IDENTITY else "access"
         return manage_identity(db, method, path, body, header, role)
     if SECURE and method == "POST" and path == "/v1/security/renew":
         need(not NAMED_IDENTITY, 404, "endpoint_not_found")
@@ -837,7 +857,7 @@ def dispatch(db, method, path, query, body, header, peer=None, audit_actor=None)
             mark(db, "review.resolved", {"case": case["id"], "tool": "case.resolve"}, case["stay"], case["room"])
             return {"status": "completed"}
         service = body.get("service")
-        route = services_for(case["room"]).get(service) if isinstance(service, str) else None
+        route = services_for(db, case["room"]).get(service) if isinstance(service, str) else None
         need(route is not None, 400, "configured_service_required")
         return dispatch_review(db, case, service, route, "case.approve")
     if path.startswith("/v1/work/"):
@@ -1034,7 +1054,7 @@ class Handler(BaseHTTPRequestHandler):
         with db.transaction():
             if self.command == "POST":
                 database.lock_workflow(db)
-            ceremony = re.fullmatch(r"/v1/identity/(register|login)/(begin|finish)", path.path)
+            ceremony = re.fullmatch(r"/v1/identity/(register|login|link)/(begin|finish)", path.path)
             if NAMED_IDENTITY and path.path == "/v1/identity/setup":
                 need(os.environ.get("HOTEL_BROWSER_BOOTSTRAP") == "1", 404, "endpoint_not_found")
                 audit_actor.update(role="local-setup", operation="identity.local_setup")
@@ -1100,6 +1120,13 @@ def validate_topology():
     if type(REVIEW_DEADLINE) is not int or REVIEW_DEADLINE <= agent_review.TIMEOUT:
         raise ValueError("Review deadline must exceed the model request timeout")
     for service, route in ROUTING["services"].items():
+        if "completion" in route and not (isinstance(route["completion"], str) and route["completion"].strip()):
+            raise ValueError(f"Invalid completion rule for {service}")
+        if "hours" in route and (not route["hours"] or any(
+                type(w["starts"]) is not int or type(w["ends"]) is not int or
+                not (0 <= w["starts"] < 1440 and 0 <= w["ends"] <= 1440 and w["starts"] != w["ends"])
+                for w in route["hours"])):
+            raise ValueError(f"Invalid service hours for {service}")
         room_queues = route.get("room_queues", {})
         if not route["description"].strip() or not (route["queues"] or room_queues) or not route["staff"]:
             raise ValueError(f"Incomplete request routing service {service!r}")

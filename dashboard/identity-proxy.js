@@ -4,6 +4,7 @@ const origin = "http://localhost:" + env.get("HOTEL_SECURE_DASHBOARD_PORT")
 const path = msg.req.path.slice("/identity-api".length)
 const reads = ["/identity/setup", "/identity/board", "/identity/desk", "/identity/me", "/status", "/work"]
 const writes = [
+    "/identity/link/begin", "/identity/link/finish",
     "/identity/register/begin", "/identity/register/finish", "/identity/login/begin", "/identity/login/finish",
     "/identity/setup", "/identity/logout", "/identity/guest/invite", "/identity/staff/invite", "/identity/staff/revoke",
     "/stays/checkout", "/requests",

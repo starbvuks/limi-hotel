@@ -5,6 +5,7 @@ import secrets
 from time import time
 from uuid import uuid4
 
+from fido2.utils import websafe_decode, websafe_encode
 from fido2.webauthn import AttestedCredentialData, PublicKeyCredentialUserEntity
 
 from security.identity import SERVER, UV, IdentityError, digest
@@ -152,7 +153,10 @@ def ceremony(db, body, purpose, step, audit_actor):
     claims = available_stay(db, ident) if person["role"] == "guest" else None
     require(person["role"] != "guest" or claims, 401, "identity_unavailable")
     code = None
-    if purpose == "register":
+    if purpose == "link":
+        # Only a fresh local staff invitation can authorize a new property grant.
+        require(person["role"] == "staff", 403, "staff_invite_required")
+    if purpose in ("register", "link"):
         raw = body.get("code")
         if isinstance(raw, str) and 0 < len(raw) <= 100:
             code = digest(raw)
@@ -169,7 +173,18 @@ def ceremony(db, body, purpose, step, audit_actor):
                                                 display_name=person["display_name"])
             options, state = SERVER.register_begin(user, user_verification=UV)
         else:
-            options, state = SERVER.authenticate_begin([AttestedCredentialData(stored)], user_verification=UV)
+            if purpose == "link":
+                public = body.get("staff_key")
+                require(isinstance(public, str) and 0 < len(public) <= 2048, 400, "invalid_staff_key")
+                try:
+                    key = AttestedCredentialData(websafe_decode(public))
+                except (ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError) as exc:
+                    raise IdentityError(400, "invalid_staff_key") from exc
+            else:
+                key = AttestedCredentialData(stored)
+            options, state = SERVER.authenticate_begin([key], user_verification=UV)
+            if purpose == "link":
+                state["staff_key"] = websafe_encode(bytes(key))
         challenge = secrets.token_urlsafe(24)
         db.execute("INSERT INTO hotel_identity_challenges VALUES(%s,%s,%s,%s,%s,%s)",
                    (challenge, ident, purpose, code, json.dumps(state), now + 90))
@@ -185,10 +200,12 @@ def ceremony(db, body, purpose, step, audit_actor):
         if purpose == "register":
             credential = SERVER.register_complete(state, body["credential"]).credential_data
         else:
-            SERVER.authenticate_complete(state, [AttestedCredentialData(stored)], body["credential"])
+            # Complete against the exact public key bound to this one-use challenge.
+            credential = AttestedCredentialData(websafe_decode(state.pop("staff_key")) if purpose == "link" else stored)
+            SERVER.authenticate_complete(state, [credential], body["credential"])
     except (ValueError, TypeError, AttributeError, KeyError, IndexError) as exc:
         raise IdentityError(401, "passkey_verification_failed") from exc
-    if purpose == "register":
+    if purpose in ("register", "link"):
         require(credential is not None, 401, "passkey_verification_failed")
         require(not db.execute("SELECT 1 FROM hotel_people WHERE credential_id=%s",
                                (credential.credential_id,)).fetchone(), 409, "credential_already_registered")
@@ -205,7 +222,10 @@ def ceremony(db, body, purpose, step, audit_actor):
     db.execute("DELETE FROM hotel_identity_sessions WHERE expires<=%s", (now,))
     db.execute("INSERT INTO hotel_identity_sessions VALUES(%s,%s,%s,%s)", (digest(token), ident, stay, expires))
     audit_actor.update(role=person["role"], actor=ident)
-    return {"token": token, "expires": expires, "person": subject(person, stay, room)}
+    result = {"token": token, "expires": expires, "person": subject(person, stay, room)}
+    if person["role"] == "staff":
+        result["staff_key"] = websafe_encode(bytes(credential))
+    return result
 
 
 def bootstrap():

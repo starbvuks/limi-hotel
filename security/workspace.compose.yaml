@@ -1,0 +1,7 @@
+# One shared browser surface joins only the public ingress of each property.
+services:
+  dashboard:
+    profiles: [standalone-desk]
+  harness:
+    environment:
+      HOTEL_WORKSPACE_PROPERTY: ${HOTEL_SECURE_STATION:?Missing property}

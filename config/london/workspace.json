@@ -1,0 +1,23 @@
+{
+  "name": "venue",
+  "port": 18871,
+  "properties": [
+    {"id": "london-demo-hotel-a", "label": "Demo Hotel A", "api_port": 18872, "subnet": 231, "catalog": "full"},
+    {"id": "london-demo-hotel-b", "label": "Demo Hotel B", "api_port": 18873, "subnet": 232, "catalog": "full"}
+  ],
+  "catalogs": {
+    "full": {
+      "profiles": {
+        "staff-kitchen": {"name": "Kitchen", "starts": 0, "ends": 1440, "floors": ["02", "03"]}
+      },
+      "services": {
+        "kitchen_service": {
+          "description": "Prepare and deliver one clearly requested demo menu item: still water, sparkling water or a fruit plate. Refer allergies, dietary guarantees, substitutions and payment requests to the front desk. Confirm delivery before completing.",
+          "queues": {"02": "In-room dining", "03": "In-room dining"},
+          "staff": ["staff-kitchen"],
+          "completion": "I have delivered this order to the correct guest."
+        }
+      }
+    }
+  }
+}

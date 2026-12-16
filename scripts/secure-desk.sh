@@ -6,11 +6,17 @@ umask 077
 
 station=${HOTEL_SECURE_STATION:-}
 if [[ -n "$station" ]]; then
-  case "$station" in
-    a) port=18821; api_port=18831; subnet=224 ;;
-    b) port=18822; api_port=18832; subnet=225 ;;
-    *) echo 'Choose secure demo station a or b.' >&2; exit 2 ;;
-  esac
+  if [[ -n ${HOTEL_WORKSPACE_SUBNET:-} ]]; then
+    subnet=$HOTEL_WORKSPACE_SUBNET
+    port=${HOTEL_SECURE_DASHBOARD_PORT:?}
+    api_port=${PILOT_PORT:?}
+  else
+    case "$station" in
+      a) port=18821; api_port=18831; subnet=224 ;;
+      b) port=18822; api_port=18832; subnet=225 ;;
+      *) echo 'Choose secure demo station a or b.' >&2; exit 2 ;;
+    esac
+  fi
   export HOTEL_DESK_INGRESS_ALIAS="${HOTEL_DESK_INGRESS_ALIAS:-desk-ingress-$station}"
   export HOTEL_SECURE_DASHBOARD_PORT="${HOTEL_SECURE_DASHBOARD_PORT:-$port}"
   export PILOT_PORT="${PILOT_PORT:-$api_port}"
@@ -54,6 +60,9 @@ fi
 if [[ ${HOTEL_NAMED_IDENTITY:-0} == 1 ]]; then
   [[ -n "$station" ]] || { echo 'The named desk needs a local station.' >&2; exit 2; }
   compose+=(-f security/named-identity.compose.yaml)
+  if [[ -n ${HOTEL_WORKSPACE_SUBNET:-} ]]; then
+    compose+=(-f security/workspace.compose.yaml)
+  fi
 fi
 configure_station() {
   local source label
@@ -67,6 +76,7 @@ configure_station() {
       > "$HOTEL_REVIEWER_KEY_FILE"
   fi
   [[ -s "$HOTEL_REVIEWER_KEY_FILE" ]] || { echo 'Set HOTEL_OPENAI_KEY_FILE to a readable OpenAI key file.' >&2; exit 1; }
+  [[ -z ${HOTEL_WORKSPACE_SUBNET:-} ]] || return 0
   label=$(jq -er --arg station "$station" '.properties[$station].label' config/london/properties.json)
   jq --arg station "$station" --slurpfile demo config/london/properties.json '
     .property = $demo[0].properties[$station].id |
@@ -109,12 +119,12 @@ case "${1:-}" in
       configure_station
       HOTEL_CERT_REVISION=$(cat "$PILOT_STATE_DIR"/pki/{ingress,harness,audit}/{ca,server}.pem \
         "$PILOT_STATE_DIR"/pki/{registrar,request-reviewer}/peer.pem | "$HOTEL_OPENSSL" dgst -sha256)
-      "${compose[@]}" build dashboard
+      if [[ -z ${HOTEL_WORKSPACE_SUBNET:-} ]]; then "${compose[@]}" build dashboard; fi
     fi
     export HOTEL_DESK_CONFIG_REVISION
     HOTEL_DESK_CONFIG_REVISION=$(cat "$HOTEL_DESK_CONFIG_DIR"/{property,routing,workspaces}.json "$HOTEL_DESK_CONFIG_DIR/service-desk.Caddyfile" \
       | "$HOTEL_OPENSSL" dgst -sha256)
-    if [[ -n "$station" ]]; then
+    if [[ -n "$station" && -z ${HOTEL_WORKSPACE_SUBNET:-} ]]; then
       export HOTEL_DASHBOARD_REVISION
       HOTEL_DASHBOARD_REVISION=$("$HOTEL_OPENSSL" dgst -sha256 < "$PILOT_STATE_DIR/flows.json")
     fi
@@ -122,6 +132,7 @@ case "${1:-}" in
     "${compose[@]}" up -d --wait --wait-timeout 90 --no-build --pull missing
     bash scripts/desk-release.sh check
     if [[ ${HOTEL_NAMED_IDENTITY:-0} == 1 ]]; then
+      [[ -z ${HOTEL_WORKSPACE_SUBNET:-} ]] || exit 0
       printf 'Open http://localhost:%s/hotel/guest\n' "$HOTEL_SECURE_DASHBOARD_PORT"
     elif [[ -n "$station" ]]; then
       printf 'Open http://127.0.0.1:%s/hotel/guest\n' "$HOTEL_SECURE_DASHBOARD_PORT"

@@ -45,5 +45,5 @@ issue harness 'server peer' 'DNS:harness,DNS:localhost,IP:127.0.0.1'
 issue room-201 peer
 issue device-gateway 'server peer' 'DNS:device-gateway'
 issue home-assistant server 'DNS:home-assistant,IP:127.0.0.1'
-issue audit server 'DNS:audit'
+issue audit server 'DNS:audit,IP:127.0.0.1'
 issue registrar peer

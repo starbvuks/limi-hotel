@@ -1,6 +1,30 @@
 <template>
   <v-container class="py-2 py-md-6" style="max-width: 1320px">
   <div class="d-flex flex-column ga-5">
+    <div v-if="directory.length && !person" class="d-flex flex-wrap align-center ga-2">
+      <h2 class="text-subtitle-1 font-weight-bold mr-2">Property</h2>
+      <v-btn v-for="site in directory" :key="site.id" :variant="site.id === current.id ? 'flat' : 'outlined'"
+             color="primary" :disabled="busy" :href="'?property=' + site.id">{{ site.label }}</v-btn>
+      <v-spacer />
+      <v-btn :href="'?property=' + current.id" target="_blank" rel="noopener noreferrer" variant="text" append-icon="mdi-open-in-new">Open another desk</v-btn>
+    </div>
+    <v-expansion-panels v-if="directory.length > 1 && (!person || person.role === 'operator')" variant="accordion">
+      <v-expansion-panel title="Try one staff member across properties">
+        <v-expansion-panel-text>
+          <ol class="pl-5">
+            <li>Open each front desk in a separate tab and register a test operator at each property.</li>
+            <li>Use Staff to invite the same person at both desks. Choose the service profile each property authorizes.</li>
+            <li>Open registration for the first staff invitation. For every additional desk, copy the invite link and paste it into Connect property in the staff tab. Verify the same passkey.</li>
+            <li>In Stays, admit a guest at each desk. Open their registrations and request a service. Follow dispatch in Task board.</li>
+            <li>Claim both cards. Revoke access at one front desk and check that only the other property’s work remains.</li>
+          </ol>
+          <div class="d-flex flex-wrap ga-2 mt-3">
+            <v-btn v-for="site in directory" :key="site.id" :href="'?property=' + site.id" target="_blank" rel="noopener noreferrer"
+                   variant="tonal" append-icon="mdi-open-in-new">Open {{ site.label }}</v-btn>
+          </div>
+        </v-expansion-panel-text>
+      </v-expansion-panel>
+    </v-expansion-panels>
     <v-alert v-if="error" type="error" variant="tonal" role="alert">{{ error }}</v-alert>
     <v-alert v-if="notice" type="info" variant="tonal" role="status">{{ notice }}</v-alert>
     <v-row v-if="!person" class="align-stretch" no-gutters>
@@ -9,7 +33,7 @@
           <div>
             <v-icon icon="mdi-door-open" size="36" class="mb-6" />
             <h1 class="text-h3 font-weight-bold mb-4">LIMI Hotel</h1>
-            <p class="text-h6 font-weight-regular">Guest service, from arrival to checkout.</p>
+            <p class="text-h6 font-weight-regular">{{ current.label }} · Guest service, from arrival to checkout.</p>
           </div>
           <v-list bg-color="transparent" class="mt-6" density="compact">
             <v-list-item prepend-icon="mdi-bed-outline" title="Guest" subtitle="Request service and see its progress." />
@@ -48,10 +72,11 @@
     <template v-else>
       <v-sheet color="primary" rounded="xl" class="pa-6 d-flex flex-wrap ga-4 align-center justify-space-between">
         <div>
-          <p class="text-body-2 mb-1">{{ person.display_name }}</p>
+          <p class="text-body-2 mb-1">{{ person.display_name }} · {{ person.role === 'staff' ? 'Staff workspace' : current.label }}</p>
           <h1 class="text-h4 font-weight-bold">{{ person.role === 'guest' ? 'Room ' + person.room : person.role === 'operator' ? 'Front desk' : 'Work queue' }}</h1>
         </div>
-        <v-btn variant="outlined" prepend-icon="mdi-logout" @click="signOut">Sign out</v-btn>
+        <v-btn v-if="directory.length && person.role === 'operator'" href="?property=" target="_blank" rel="noopener noreferrer" variant="text" append-icon="mdi-open-in-new">Open another desk</v-btn>
+        <v-btn :disabled="busy" variant="outlined" prepend-icon="mdi-logout" @click="signOut">Sign out</v-btn>
       </v-sheet>
       <template v-if="person.role === 'operator' && desk">
         <v-tabs v-model="deskView" color="primary" aria-label="Front desk views">
@@ -62,7 +87,8 @@
         </v-tabs>
         <v-card v-if="invite" title="One-time invitation" variant="tonal" color="primary">
           <v-card-text>
-            <p class="mb-3">For {{ invite.username }}. It expires in 10 minutes.</p>
+            <p class="mb-3">For {{ invite.username }} at {{ current.label }}. It expires in 10 minutes.</p>
+            <p v-if="directory.length > 1 && deskView === 'staff'" class="mb-3">Already registered elsewhere? Copy this link and use Connect property in the existing staff tab.</p>
             <div class="d-flex flex-wrap ga-2">
               <v-btn :href="inviteLink" target="_blank" rel="noopener noreferrer" variant="flat" color="primary">Open registration</v-btn>
               <v-btn variant="outlined" @click="copyInvite">Copy invite link</v-btn>
@@ -200,19 +226,63 @@
           </v-list>
         </v-card>
       </template>
-      <v-card v-if="person.role === 'staff'" title="Your work queue" variant="outlined">
-        <v-card-text v-if="coverage && !coverage.active">Your shift is inactive. New work is unavailable.</v-card-text>
-        <v-card-text v-else-if="!cards.length">No assignments in your queue.</v-card-text>
-        <v-list v-else>
-          <v-list-item v-for="card in cards" :key="card.id" :title="card.request"
-                       :subtitle="'Room ' + card.room + ' · ' + card.queue + ' · ' + card.status">
-            <template #append>
-              <v-btn v-for="action in card.actions" :key="action" :disabled="busy" color="primary" variant="text"
-                     @click="updateWork(card, action)">{{ action }}</v-btn>
-            </template>
-          </v-list-item>
-        </v-list>
-      </v-card>
+      <template v-if="person.role === 'staff'">
+        <v-card variant="outlined" rounded="lg">
+          <v-card-title class="d-flex flex-wrap align-center justify-space-between">
+            <span>My properties</span>
+            <v-btn v-if="availableSites.length" color="primary" variant="tonal" prepend-icon="mdi-plus"
+                   @click="linking = !linking">{{ linking ? 'Cancel' : 'Connect property' }}</v-btn>
+          </v-card-title>
+          <v-list>
+            <v-list-item v-for="grant in grants" :key="grant.id" :title="grant.label"
+              :subtitle="grant.problem || (grant.coverage ? (grant.coverage.active ? 'On shift' : 'Off shift') + ' · Floors ' + grant.coverage.floors.join(', ') + ' · ' + grant.cards.length + ' open' : 'Checking access…')">
+              <template #prepend><v-icon :color="grant.problem ? 'warning' : grant.coverage?.active ? 'success' : 'grey'" icon="mdi-domain" /></template>
+              <template #append><v-btn variant="text" :disabled="busy" @click="disconnect(grant)">Disconnect</v-btn></template>
+            </v-list-item>
+          </v-list>
+          <v-card-text v-if="linking && availableSites.length">
+            <v-form @submit.prevent="connect">
+              <p class="mb-4">First time here? Paste the staff invitation from the other front desk. Returning staff can sign in with the same passkey.</p>
+              <v-text-field v-model.trim="linkUrl" label="Staff invitation link" type="password" autocomplete="off" variant="outlined" />
+              <template v-if="!linkUrl">
+                <v-select v-model="linkSite" :items="availableSites" item-title="label" item-value="id" label="Previously linked property" />
+                <v-text-field v-model.trim="linkUser" label="Username at that property" autocomplete="off" />
+              </template>
+              <v-btn color="primary" type="submit" :loading="busy" :disabled="!linkUrl && (!linkSite || !linkUser)">Verify with my passkey</v-btn>
+            </v-form>
+          </v-card-text>
+        </v-card>
+        <div class="d-flex align-center flex-wrap ga-3">
+          <h2 class="text-h5 font-weight-bold">Open work · {{ cards.length }}</h2>
+          <v-spacer />
+          <v-select v-if="grants.length > 1" v-model="siteFilter" clearable label="All properties" style="max-width: 260px"
+                    density="compact" hide-details :items="grants" item-title="label" item-value="id" />
+        </div>
+        <v-alert v-if="!cards.length" variant="tonal" type="info">No visible work for the selected properties. Check shift and connection status above.</v-alert>
+        <v-row>
+          <v-col v-for="card in cards" :key="card.site + '/' + card.id" cols="12" md="6">
+            <v-card variant="outlined" rounded="lg" class="h-100">
+              <v-card-text>
+                <div class="d-flex align-center flex-wrap ga-2 mb-3">
+                  <v-chip color="primary" label>{{ card.label }}</v-chip>
+                  <strong>Room {{ card.room }}</strong>
+                  <v-spacer />
+                  <v-chip :color="card.overdue ? 'error' : 'secondary'" variant="tonal">{{ card.overdue ? 'Overdue' : card.status }}</v-chip>
+                </div>
+                <p class="text-h6 mb-2">{{ card.request }}</p>
+                <p>{{ card.queue }} · Due {{ new Date(card.due * 1000).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) }}</p>
+                <p v-if="!card.actions.length" class="mt-2">Waiting for handoff acceptance.</p>
+                <v-checkbox v-if="card.completion && card.actions.includes('complete')" v-model="confirmed"
+                   :value="card.site + '/' + card.id" :label="card.completion" hide-details />
+              </v-card-text>
+              <v-card-actions>
+                <v-btn v-for="action in card.actions" :key="action" :disabled="busy || (action === 'complete' && !!card.completion && !confirmed.includes(card.site + '/' + card.id))"
+                       color="primary" variant="flat" block @click="updateWork(card, action)">{{ action }} · {{ card.label }} · {{ card.room }}</v-btn>
+              </v-card-actions>
+            </v-card>
+          </v-col>
+        </v-row>
+      </template>
     </template>
   </div>
   </v-container>
@@ -220,23 +290,36 @@
 <script>
 export default {
     data() {
+        const directory = __HOTEL_DIRECTORY__
+        const selected = new URLSearchParams(location.search).get("property")
+        const current = directory.find(s => s.id === selected) || directory[0] || {id: "", label: "Hotel"}
         return {
+            directory, current, grants: [], linking: false, linkUrl: "", linkUser: "", linkSite: "",
+            staffKey: "", confirmed: [], siteFilter: null,
             username: "", code: "", token: "", person: null, busy: false, error: "", notice: "",
             desk: null, invite: null, room: null, guestName: "", guestUser: "", staffName: "", staffUser: "",
             profile: null, confirmCheckout: null, confirmStaff: null, message: "", requestKey: null,
-            cases: [], cards: [], coverage: null, timer: null,
+            cases: [], timer: null,
             starting: true, needsSetup: false, accessMode: "sign-in", setupName: "", setupInvite: null,
             deskView: "stays", boardRoom: null, board: [], workflowRoles: {},
         }
     },
     computed: {
+        availableSites() {
+            return this.directory.filter(site => !this.grants.some(grant => grant.id === site.id))
+        },
+        cards() {
+            return this.grants.filter(g => !this.siteFilter || g.id === this.siteFilter)
+                .flatMap(g => g.cards.map(card => ({...card, site: g.id, label: g.label})))
+                .sort((a, b) => a.due - b.due || a.site.localeCompare(b.site))
+        },
         selectedStay() {
             return this.desk?.stays.find(stay => stay.room === this.room)
         },
         inviteLink() {
             if (!this.invite) return ""
             const invite = new URLSearchParams({username: this.invite.username, invitation: this.invite.code})
-            return location.origin + location.pathname + "#" + invite.toString()
+            return location.origin + location.pathname + (this.current.id ? "?property=" + this.current.id : "") + "#" + invite.toString()
         },
         lanes() {
             const inbox = [
@@ -259,6 +342,7 @@ export default {
         message() { this.requestKey = null },
     },
     async mounted() {
+        document.addEventListener("visibilitychange", this.onVisibility)
         const invite = new URLSearchParams(location.hash.slice(1))
         if (invite.has("username") && invite.has("invitation")) {
             this.username = invite.get("username")
@@ -277,18 +361,111 @@ export default {
         }
     },
     unmounted() {
+        document.removeEventListener("visibilitychange", this.onVisibility)
         clearInterval(this.timer)
     },
     methods: {
-        async api(path, body, token = this.token) {
+        onVisibility() {
+            if (this.person?.role !== "staff") return
+            if (document.hidden) {
+                for (const grant of this.grants) {
+                    grant.revision++
+                    grant.cards = []
+                    grant.coverage = null
+                }
+                this.confirmed = []
+            } else this.refresh().catch(err => { this.error = err.message })
+        },
+        startStaff(site, result) {
+            this.staffKey = result.staff_key
+            this.grants.push({...site, token: result.token, person: result.person, cards: [], coverage: null,
+                              expires: result.expires, problem: "", revision: 0})
+            this.linkUser = this.person.username
+            this.linkUrl = this.linkSite = ""
+            this.linking = false
+            this.siteFilter = null
+        },
+        connect() {
+            return this.act(async () => {
+                let id = this.linkSite
+                const input = {username: this.linkUser}
+                const purpose = this.linkUrl ? "link" : "login"
+                if (this.linkUrl) {
+                    const url = new URL(this.linkUrl)
+                    const invitation = new URLSearchParams(url.hash.slice(1))
+                    if (url.origin !== location.origin || url.pathname !== location.pathname || !invitation.get("invitation")) {
+                        throw new Error("Paste a staff invitation from this workspace.")
+                    }
+                    id = url.searchParams.get("property")
+                    input.username = invitation.get("username")
+                    input.code = invitation.get("invitation")
+                    input.staff_key = this.staffKey
+                }
+                const site = this.availableSites.find(s => s.id === id)
+                if (!site) throw new Error("Choose a different property in this workspace.")
+                const path = "/identity/" + purpose
+                const start = await this.api(path + "/begin", input, "", id)
+                const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(start.options.publicKey)
+                const credential = await navigator.credentials.get({publicKey})
+                const result = await this.api(path + "/finish", {
+                    ...input, challenge_id: start.challenge_id, credential: credential.toJSON(),
+                }, "", id)
+                if (result.person.role !== "staff" || result.staff_key !== this.staffKey || !this.person) {
+                    await this.api("/identity/logout", {}, result.token, id)
+                    throw new Error("Only the same staff passkey can join this queue.")
+                }
+                this.startStaff(site, result)
+                this.notice = site.label + " connected."
+                await this.refresh()
+            })
+        },
+        forget(grant) {
+            grant.revision++
+            grant.cards = []
+            this.grants = this.grants.filter(g => g !== grant)
+            this.confirmed = this.confirmed.filter(key => !key.startsWith(grant.id + "/"))
+            if (this.siteFilter === grant.id) this.siteFilter = null
+            if (!this.grants.length) this.clearSession()
+            else this.person = this.grants[0].person
+        },
+        disconnect(grant) {
+            return this.act(async () => {
+                this.forget(grant)
+                await this.api("/identity/logout", {}, grant.token, grant.id)
+            })
+        },
+        async refreshGrant(grant) {
+            const revision = ++grant.revision
+            try {
+                const data = await this.api("/work", undefined, grant.token, grant.id)
+                if (revision !== grant.revision) return
+                if (grant.id && data.property !== grant.id) throw new Error("Property mismatch")
+                grant.coverage = data.coverage
+                grant.cards = data.cards
+                this.confirmed = this.confirmed.filter(key => !key.startsWith(grant.id + "/") ||
+                    data.cards.some(c => key === grant.id + "/" + c.id && c.actions.includes("complete")))
+                grant.problem = ""
+            } catch (err) {
+                if (revision !== grant.revision) return
+                grant.cards = []
+                grant.coverage = null
+                this.confirmed = this.confirmed.filter(key => !key.startsWith(grant.id + "/"))
+                if ([401, 403].includes(err.status) || grant.expires * 1000 <= Date.now()) {
+                    this.forget(grant)
+                    this.notice = grant.label + " access ended. Its work has been removed."
+                } else grant.problem = "Unavailable · work hidden until the desk reconnects"
+            }
+        },
+        async api(path, body, token = this.token, site = this.current.id) {
             const headers = {Accept: "application/json"}
+            if (site) headers["X-Hotel-Property"] = site
             if (token) headers.Authorization = "Bearer " + token
             if (body !== undefined) headers["Content-Type"] = "application/json"
             const response = await fetch("/identity-api" + path, {
                 method: body === undefined ? "GET" : "POST",
                 headers,
                 body: body === undefined ? undefined : JSON.stringify(body),
-                credentials: "omit",
+                credentials: "omit", redirect: "error",
                 cache: "no-store",
                 signal: AbortSignal.timeout(8000),
             })
@@ -362,8 +539,9 @@ export default {
                 this.code = ""
                 this.setupInvite = null
                 this.needsSetup = false
-                this.token = result.token
                 this.person = result.person
+                if (result.person.role === "staff") this.startStaff(this.current, result)
+                else this.token = result.token
                 this.timer = setInterval(() => {
                     if (this.busy || document.hidden) return
                     this.refresh().catch(err => { this.error = err.message })
@@ -372,6 +550,7 @@ export default {
             })
         },
         async refresh() {
+            if (this.person?.role === "staff") return Promise.all(this.grants.map(g => this.refreshGrant(g)))
             const token = this.token
             if (!token) return
             if (this.person.role === "operator") {
@@ -387,12 +566,6 @@ export default {
             } else if (this.person.role === "guest") {
                 const result = await this.api("/status", undefined, token)
                 if (token === this.token) this.cases = result.cases
-            } else {
-                const result = await this.api("/work", undefined, token)
-                if (token === this.token) {
-                    this.cards = result.cards
-                    this.coverage = result.coverage
-                }
             }
         },
         clearSession() {
@@ -404,8 +577,12 @@ export default {
             this.cases = []
             this.board = []
             this.workflowRoles = {}
-            this.cards = []
-            this.coverage = null
+            for (const grant of this.grants) grant.revision++
+            this.grants = []
+            this.confirmed = []
+            this.siteFilter = null
+            this.staffKey = this.linkUrl = this.linkSite = this.linkUser = ""
+            this.linking = false
             this.message = ""
             this.room = this.profile = this.confirmCheckout = this.confirmStaff = null
             this.guestName = this.guestUser = this.staffName = this.staffUser = ""
@@ -421,7 +598,10 @@ export default {
         signOut() {
             return this.act(async () => {
                 try {
-                    await this.api("/identity/logout", {})
+                    if (this.grants.length) {
+                        const results = await Promise.allSettled(this.grants.map(g => this.api("/identity/logout", {}, g.token, g.id)))
+                        if (results.some(r => r.status === "rejected")) this.notice = "Signed out locally. An unreachable desk session may last until expiry."
+                    } else await this.api("/identity/logout", {})
                 } finally {
                     this.clearSession()
                 }
@@ -479,9 +659,21 @@ export default {
         },
         updateWork(card, action) {
             return this.act(async () => {
-                await this.api("/work/" + card.id + "/" + action, {})
-                this.notice = action === "complete" ? "Work completed. The guest can see the update." : "Work assigned to you."
-                await this.refresh()
+                const grant = this.grants.find(g => g.id === card.site)
+                if (!grant || !grant.cards.some(c => c.id === card.id && c.actions.includes(action))) return
+                const body = card.site ? {property: card.site} : {}
+                const key = card.site + "/" + card.id
+                if (action === "complete" && card.completion) {
+                    if (!this.confirmed.includes(key)) return
+                    body.confirmation = card.completion
+                }
+                try {
+                    await this.api("/work/" + card.id + "/" + action, body, grant.token, grant.id)
+                    this.notice = card.label + " · Room " + card.room + (action === "complete" ? " completed." : " assigned to you.")
+                } finally {
+                    this.confirmed = this.confirmed.filter(value => value !== key)
+                    await this.refreshGrant(grant)
+                }
             })
         },
         caseLabel(item) {

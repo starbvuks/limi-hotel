@@ -5,7 +5,7 @@ map(
     else . end
 ) + [
     {id:"identity-ui", type:"ui-template", z:"hotel", group:"stay", name:"Identity desk", order:1,
-     width:12, height:0, head:"", format:$identity_ui, templateScope:"local",
+     width:12, height:0, head:"", format:($identity_ui | sub("__HOTEL_DIRECTORY__"; (($ARGS.named.directory // []) | tojson))), templateScope:"local",
      storeOutMessages:false, passthru:false, resendOnRefresh:false, x:200, y:80, wires:[[]]},
     {id:"identity-get",type:"http in",z:"hotel",name:"Read named desk",url:"/identity-api/*",
      method:"get",upload:false,swaggerDoc:"",x:180,y:160,wires:[["identity-route"]]},
@@ -22,3 +22,9 @@ map(
     {id:"identity-response",type:"http response",z:"hotel",name:"Browser response",statusCode:"",
      headers:{},x:1050,y:200,wires:[]}
 ]
+| if $ARGS.named.directory then
+    map(if .id == "identity-upstream" then
+        {id, z, x, y, wires, name:"Property-pinned TLS relay", type:"function", outputs:1,
+         func:("const properties = " + ($ARGS.named.directory|tojson) + ";\n" + $ARGS.named.relay)}
+    else . end)
+  else . end

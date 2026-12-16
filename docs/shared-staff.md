@@ -1,0 +1,90 @@
+# One person working across properties
+
+Open [Demo Hotel A](http://localhost:18871/hotel/guest?property=london-demo-hotel-a) and [Demo Hotel B](http://localhost:18871/hotel/guest?property=london-demo-hotel-b) on the rehearsal computer. Use separate tabs and keep the exact localhost address for passkeys. Expand **Try one staff member across properties** for the in-app guide. All people, rooms, products and properties in this example are synthetic. Use test requests only. The reviewer sends the request text to OpenAI.
+
+## Walk through it
+
+1. In each tab choose **Set up desk** and create a different test operator, for example `desk-a` and `desk-b`. Save each passkey. On later visits choose **Sign in**.
+2. In A, select **Staff**, choose **Kitchen**, enter a display name and username such as `cook-one`, and select **Invite staff member → Open registration**. Register a passkey in the new tab. Keep that staff tab open.
+3. In B, invite the same person under **Staff → Kitchen**. Choose **Copy invite link**. In the existing staff tab select **Connect property**, paste the link and choose **Verify with my passkey**. Use the staff passkey from A. Opening B's registration separately would create a separate credential. Invites last ten minutes.
+4. In **Stays** on each desk, admit a different test guest to 201. Use **Open registration** for each. Ask A for “Please send one fruit plate” and B for “Please deliver a bottle of still water.” Each **Task board** shows the offered tools, selection, service rule and resulting work status. If a request reaches review, check that evidence before assuming it dispatched.
+5. The cook should see two cards, both for 201. Check both hotel names and **Claim** each. In A's **Staff** tab revoke the cook. Back in the staff tab, A's card should be gone. A's task board should show queued work, available to another authorized kitchen worker. B's card remains assigned.
+6. Simulate delivery in B. Check the delivery statement and select **Complete**. Only B's guest should see completion. On A, admit a relief worker with the appropriate profile to pick up the returned card.
+
+**Disconnect** signs one session out. **Revoke access** terminates that local employment grant. Sessions expire after 15 minutes. After a refresh, sign in to an active property and use **Connect property → Previously linked property** with that property's username. Each property independently requires a passkey assertion. There is no central single sign-on or central revocation service here.
+
+## Boundaries and operating decisions
+
+| Decision | Enforcement | Consequence |
+|---|---|---|
+| Each hotel controls admission | Its desk invites a named staff member and chooses a local profile. A fresh challenge binds a single-use invitation and public credential. | A person can use the same passkey with different local usernames. Possessing one hotel's session grants no authority at another. A local invitation is the proof of authorization, pending real workforce identity verification. |
+| A shared view holds no universal credential | A stock FlowFuse Dashboard on Node-RED keeps grants in the tab's memory. A configured property ID selects a fixed TLS endpoint and CA. | The browser combines cards by property and work ID. The room number serves only as a label. The common origin is a trust boundary. Compromise of that browser could affect all its connected grants. |
+| A property's PostgreSQL database owns every transition | The harness verifies the token, requested property, employee, shift, service, floor, assignment and current state inside its transaction. | Losing claims are refused. Revocation returns claimed work to the local queue, preserves deadlines and removes blocked handoffs. Other hotels continue independently. |
+| The reviewer proposes service dispatch | Each property offers only routes available for this room and simulated time. The server rechecks the offered choice, policy hash, active stay and current availability. | Rooms can override floor queues. Missing scope or a closed window prevents dispatch to that service. A configured route can queue work while no worker is available. Only eligible on-shift people can claim it. |
+| Completion can require a service-specific statement | The server checks the configured statement and records the policy hash, worker ID and acknowledgement with the work event. | The evidence is a human assertion. It does not establish physical delivery, allergen safety, payment or permission to enter. |
+| The shared screen is disposable | Independent desk and audit databases, keys and CA per property. The UI refreshes every 2.5 seconds while visible and rechecks on return. | Unavailable grants hide their work. A 401/403 drops the affected grant. The database remains authoritative. There is no cross-hotel event bus or push guarantee. |
+
+## What the published hotel offerings change
+
+These examples establish service differences. They provide no evidence that the operators share workers, kitchens, guest records or internal procedures.
+
+| Published offering | Design implication |
+|---|---|
+| Accor's [2025 ExCeL offer](https://all.accor.com/a/en/offers/ena/hotel-offers/novotel-ibis-excel-mro-europe2025.html) advertised 24-hour room service and distinct restaurant and bar hours for Novotel. The nearby ibis had its own listing. | Start from an approved property catalogue. Never infer a shared roster, opening hours or unavailable amenities from a common group, proximity or an omission. Treat dated offers as historical. |
+| [Four Seasons London at Park Lane](https://www.fourseasons.com/london/dining/in_room_dining/in_room_dining/) advertises all-day dining from 11 am to 11 pm and an overnight menu from 11 pm to 6 am. Its [amenities](https://www.fourseasons.com/london/services-and-amenities/) include twice-daily housekeeping. | Model menu availability separately from restaurant hours, shift coverage and delivery. Give each recurring visit its own due time and entry decision. Only service windows and roster checks are active here. Recurring visits and access decisions need property integration. |
+| [Raffles is an Accor brand](https://group.accor.com/en/brands-and-experiences/our-hotel-brands/raffles). At The OWO, the [Lifestyle Suite](https://www.raffles.com/london/rooms-and-suites/skb/) lists butler service and dining by Pillar Kitchen. The [Haldane Suite](https://www.raffles.com/london/rooms-and-suites/sta/) lists 24-hour dining, a complimentary minibar and two-way airport transfer. | Resolve the booked product and entitlement before picking an outlet. Keep guest communication, food preparation and delivery as separate responsibilities. The pilot can route a particular room to a different queue. A real booking entitlement must come from the PMS. |
+
+Before live food service, require property sign-off on outlet hours and timezone, eligible rooms and rate plans, stock and substitutions, allergy review, order acceptance, kitchen preparation, runner custody, delivery evidence and escalation. The current kitchen example combines preparation and delivery in one card. Its menu description guides the reviewer. It is not a transactional menu, POS or food safety control. No request here orders physical goods, posts charges or controls devices.
+
+## Verification on the rehearsal Mac
+
+The local process launcher ran the UI, TLS relay, property harnesses, independent OpenAI reviewers and separate PostgreSQL audit collectors. Two test guests used room 201 at different properties. Through the browser-facing API, a software WebAuthn authenticator registered one cook and proved the same key to a second property. A wrong key, a foreign session, a mismatched property, a competing claim and an unconfirmed completion were denied. Revoking A requeued its work. B remained claimed and its guest saw completion after confirmation. Both audit chains verified with empty delivery backlogs.
+
+A temporary third property accepted that key under a different username and housekeeping profile. Its queue was empty, and a foreign session failed. An isolated routing check covered the overnight opening and closing minutes and a second room outside the service area. BrowserOS displayed the first-run forms, property navigation and walkthrough on the fresh user instance. A human biometric ceremony and the authenticated card interactions still need a manual browser pass.
+
+The generated Compose manifest validated and the two Docker property APIs passed their health and denied-route checks. Docker stalled before the full shared dashboard deployment could be verified. The test containers were stopped. Use the local process launcher for the verified path on this machine.
+
+## Configure another venue
+
+Edit a copy of [the workspace manifest](../config/london/workspace.json). Give the workspace a fresh name and port. Each entry needs a stable lowercase ID, unambiguous label, unique API port and subnet octet, and a catalogue key. Optional `property_manifest` and `routing_manifest` paths are relative to the repository root. The launcher overlays the catalogue's profiles and services on those base files by identifier. Use a separate base routing file to remove inherited services. The property database rejects rebinding to a different property. Keep secrets, grant data and employee records out of Git.
+
+A service supplies a reviewer description, eligible profile IDs, a floor-to-queue map, optional room overrides, optional opening windows and optional completion text. For example, a night service restricted to one room can use the following fields with a suitable on-duty profile.
+
+```json
+{
+  "description": "Collect luggage at the agreed time after the guest confirms collection.",
+  "queues": {},
+  "room_queues": {"201": "Night porter"},
+  "staff": ["night-porter"],
+  "hours": [{"starts": 1380, "ends": 360}],
+  "completion": "I handed over the luggage against the collection record."
+}
+```
+
+Windows use minutes after midnight on the property's rehearsal clock. Opening is inclusive and closing exclusive. This example crosses midnight. Omit hours for continuous availability. The checked-in example gives Kitchen continuous coverage to make the walkthrough repeatable. Production needs local civil time, breaks, actual workforce assignments, handover and an escalation owner.
+
+## Start on a fresh machine
+
+Choose one launcher. Both bind to loopback. Neither connects to a real hotel's systems. Use a trusted single-user rehearsal computer. Anyone with first access on that computer could take the first setup slot. Never expose this bootstrap on the LAN. Supply the path to an owner-readable OpenAI key file via `HOTEL_OPENAI_KEY_FILE`.
+
+**Docker Compose** uses one shared dashboard plus an ingress, harness, reviewer, PostgreSQL, audit collector and audit database per property. For two properties that is 13 containers. The shared dashboard joins the ingress networks only. This needs spare Docker VM capacity. Use the prerequisites in the [README](../README.md).
+
+```sh
+python3 scripts/staff-workspace.py prepare
+python3 scripts/staff-workspace.py up
+python3 scripts/staff-workspace.py check
+# When finished
+python3 scripts/staff-workspace.py stop
+```
+
+**Local processes** use PostgreSQL 16, Python 3.13, Node 24, npm, OpenSSL 3, Bash, jq and uv on PATH. Run as a non-root user. This route uses the same FlowFuse UI and property harness. Its pinned TLS relay goes directly to the loopback harnesses, bypassing the Docker Caddy layer. Each property gets separate PostgreSQL processes for operations and audit with private Unix sockets. All processes run under the same OS user. This is a functional rehearsal without container isolation.
+
+```sh
+uv venv --python 3.13 .pilot/host/env
+uv pip install --python .pilot/host/env/bin/python --require-hashes -r security/requirements.txt
+uv pip install --python .pilot/host/env/bin/python 'psycopg[binary]==3.2.13'
+npm install --prefix .pilot/host --omit=dev --no-fund --no-audit --save-exact node-red@5.0.10 @flowfuse/node-red-dashboard@1.40.1
+.pilot/host/env/bin/python scripts/local-staff-workspace.py
+```
+
+Wait for **Ready**. Stop the supervisor with Ctrl-C. Pass `--config path/to/workspace.json` to either launcher for a different deployment. Each launcher keeps separate state under the ignored `.pilot/` directory. Stop it before applying changed configuration. Configuration rollback means returning to the previous reviewed manifest and starting the same launcher against the same state. A database restore is a separate operation. No production rollout, central workforce directory, production Bifrost, PMS, POS, real guests or physical devices are involved.

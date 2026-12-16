@@ -4,6 +4,10 @@ A greenfield hotel pilot with three rooms across two floors. It runs in Docker C
 
 Start with the [founder handoff](docs/founder-review.md), [architecture and first-site coverage](dashboard/operations-architecture.md), and [role contract](docs/role-architecture.md). The [pilot index](docs/index.md) links the technical diagrams, commissioning guides and verification record. [AGENTS.md](AGENTS.md) has a copy-paste setup prompt and pointers to the model's inputs, tools and role policies.
 
+## Try one cook across two hotels
+
+Use the [shared staff walkthrough](docs/shared-staff.md) to link a named staff passkey to independent properties, receive both room 201 orders, revoke one grant and confirm delivery at the other. This is the named alternative to the older shared kitchen rehearsal below.
+
 ## Run the London walkthrough
 
 Clone the repository. Use macOS with Docker Desktop or Linux with Docker Engine and Compose v2.24.4 or later. Install Git, Python 3, `jq`, and `curl`. Start Docker and make sure it can pull the public images and npm packages. Use your own OpenAI API project key with billing and access to `gpt-4.1-mini`. Save the key in an owner-readable file outside the checkout. The launcher prepares a copy inside the owner-only, Git-ignored local state directory for its read-only container mount.
