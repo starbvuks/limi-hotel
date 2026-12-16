@@ -39,13 +39,19 @@ jobs:
           docker compose --env-file security/local.env -p limi-hotel-security
           -f compose.yaml -f commissioning/compose.yaml -f security/compose.yaml
           --profile ha config --quiet
-      - name: Validate secure desk Compose
-        env:
-          SECURITY_IMAGE: limi-hotel-security:build
-          PILOT_STATE_DIR: /tmp/hotel-desk-validation
-          HOTEL_DESK_CONFIG_DIR: /tmp/hotel-desk-validation/config
-          PILOT_PORT: '18794'
-        run: docker compose -f security/service-desk.compose.yaml config --quiet
+      - name: Boot and check the PostgreSQL-backed secure desk
+        run: bash scripts/secure-desk.sh up
+      - name: Verify the denied request reached the separate audit database
+        run: |
+          for attempt in {1..10}; do
+            if docker exec limi-hotel-secure-desk-rehearsal-audit-1 python -m security.audit verify | jq -e '.entries > 0'; then
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
+      - if: always()
+        run: bash scripts/secure-desk.sh stop
       - run: bash scripts/start-pilot.sh
       - run: python3 scripts/demo.py
       - run: bash scripts/shifts.sh up

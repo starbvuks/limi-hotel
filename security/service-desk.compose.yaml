@@ -21,6 +21,12 @@ services:
     environment:
       PILOT_BIND: 0.0.0.0
       PILOT_COMMISSIONING: "0"
+      HOTEL_DB_HOST: postgres
+      HOTEL_DB_PASSWORD_FILE: /run/hotel-db-password
+    user: "${HOTEL_DESK_RUNTIME_USER:-0:0}"
+    depends_on:
+      postgres:
+        condition: service_healthy
     networks: !override [api, audit, database]
     volumes:
       - ${HOTEL_DESK_CONFIG_DIR:?Set the approved desk configuration}/property.json:/app/config/property.json:ro
@@ -38,13 +44,17 @@ services:
       file: compose.yaml
       service: audit
     image: ${SECURITY_IMAGE:?Set the verified desk image}
+    user: "${HOTEL_DESK_RUNTIME_USER:-0:0}"
     labels:
       limi.owner: limi-hotel/limi-hotel-secure-desk
   ingress:
     image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
     command: [caddy, run, --config, /etc/caddy/Caddyfile, --adapter, caddyfile]
+    user: "${HOTEL_DESK_RUNTIME_USER:-0:0}"
     environment:
       HOTEL_CERT_REVISION: ${HOTEL_CERT_REVISION:-local}
+      XDG_CONFIG_HOME: /tmp/caddy-config
+      XDG_DATA_HOME: /tmp/caddy-data
     ports:
       - 127.0.0.1:${PILOT_PORT:?Set the secure desk loopback port}:8443
     volumes:
@@ -56,9 +66,10 @@ services:
         condition: service_healthy
     read_only: true
     cap_drop: [ALL]
+    # The pinned Caddy binary has this file capability and cannot exec without it in the bounding set.
     cap_add: [NET_BIND_SERVICE]
     security_opt: [no-new-privileges:true]
-    tmpfs: [/tmp, /data, /config]
+    tmpfs: [/tmp]
     labels:
       limi.owner: limi-hotel/limi-hotel-secure-desk
     restart: unless-stopped
@@ -66,11 +77,13 @@ networks:
   database:
     internal: true
     ipam:
-      config: [{subnet: "10.247.206.48/28"}]
+      config: [{subnet: "${HOTEL_DESK_DB_SUBNET:-10.247.206.48/28}"}]
+    labels: {limi.owner: limi-hotel/limi-hotel-secure-desk}
   audit-database:
     internal: true
     ipam:
-      config: [{subnet: "10.247.206.64/28"}]
+      config: [{subnet: "${HOTEL_DESK_AUDIT_DB_SUBNET:-10.247.206.64/28}"}]
+    labels: {limi.owner: limi-hotel/limi-hotel-secure-desk}
   ingress:
     ipam:
       config: [{subnet: "${HOTEL_DESK_INGRESS_SUBNET:-10.247.206.0/28}"}]

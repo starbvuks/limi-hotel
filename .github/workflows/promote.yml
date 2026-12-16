@@ -54,6 +54,8 @@ jobs:
           HOTEL_DESK_INGRESS_SUBNET: ${{ vars.HOTEL_DESK_INGRESS_SUBNET }}
           HOTEL_DESK_API_SUBNET: ${{ vars.HOTEL_DESK_API_SUBNET }}
           HOTEL_DESK_AUDIT_SUBNET: ${{ vars.HOTEL_DESK_AUDIT_SUBNET }}
+          HOTEL_DESK_DB_SUBNET: ${{ vars.HOTEL_DESK_DB_SUBNET }}
+          HOTEL_DESK_AUDIT_DB_SUBNET: ${{ vars.HOTEL_DESK_AUDIT_DB_SUBNET }}
           PILOT_PORT: ${{ vars.HOTEL_DESK_PORT || '18794' }}
           SOURCE_COMMIT: ${{ inputs.source_commit }}
         run: |
@@ -64,6 +66,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
           export PILOT_STATE_DIR="$HOTEL_PILOT_DEPLOY_ROOT/service-desk"
           export HOTEL_DESK_CONFIG_DIR="$PILOT_STATE_DIR/config/$SOURCE_COMMIT"
+          export HOTEL_DESK_RUNTIME_USER="$(id -u):$(id -g)"
           test -f "$PILOT_STATE_DIR/pki/ingress/server.key"
           test -f "$PILOT_STATE_DIR/pki/harness/server.key"
           test -f "$PILOT_STATE_DIR/pki/audit/server.key"
@@ -73,11 +76,7 @@ jobs:
           test -s "$PILOT_STATE_DIR/audit-pseudonym.key"
           export HOTEL_CERT_REVISION
           HOTEL_CERT_REVISION=$(cat "$PILOT_STATE_DIR"/pki/{ingress,harness,audit}/{ca,server}.pem | sha256sum | cut -d' ' -f1)
-          mkdir -p "$HOTEL_DESK_CONFIG_DIR"
-          jq '.rooms |= {"201": ."201", "301": ."301"}' config/property.json > "$HOTEL_DESK_CONFIG_DIR/property.json"
-          jq 'del(.workspaces.room) | .workspaces.guest.tools -= ["room.light.set"] | .channel_mapping.native_chat = "typed case.submit"' \
-            config/workspaces.json > "$HOTEL_DESK_CONFIG_DIR/workspaces.json"
-          cp security/service-desk.Caddyfile "$HOTEL_DESK_CONFIG_DIR/service-desk.Caddyfile"
+          bash scripts/desk-release.sh configure
           compose=(docker compose -f security/service-desk.compose.yaml)
           "${compose[@]}" config --quiet
           "${compose[@]}" pull
@@ -89,12 +88,7 @@ jobs:
             image_id=$(docker image inspect --format '{{.Id}}' "$image")
             test "$(docker inspect --format '{{.Image}}' "$("${compose[@]}" ps -q "$service")")" = "$image_id"
           done
-          probe=(curl --noproxy '*' --silent --show-error --max-time 5 --cacert "$PILOT_STATE_DIR/pki/ingress/ca.pem")
-          url="https://localhost:$PILOT_PORT"
-          "${probe[@]}" --fail --retry 8 --retry-all-errors "$url/health"
-          test "$("${probe[@]}" -o /dev/null -w '%{http_code}' "$url/v1/status")" = 401
-          test "$("${probe[@]}" -o /dev/null -w '%{http_code}' -X POST "$url/v1/actions")" = 404
-          test "$("${probe[@]}" -o /dev/null -w '%{http_code}' -X POST "$url/v1/security/enroll/begin")" = 404
+          bash scripts/desk-release.sh check
           printf 'Active source `%s`\n\nVerified image `%s`\n' "$SOURCE_COMMIT" "$SECURITY_IMAGE" >> "$GITHUB_STEP_SUMMARY"
       - name: Clear registry credentials
         if: always() && env.DOCKER_CONFIG != ''
