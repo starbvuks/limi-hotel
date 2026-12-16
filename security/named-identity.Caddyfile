@@ -5,7 +5,7 @@
 
 https://:8443 {
 	tls /run/hotel-ingress/server.pem /run/hotel-ingress/server.key
-	@desk path /health /v1/identity/desk /v1/identity/me /v1/identity/register/begin /v1/identity/register/finish /v1/identity/login/begin /v1/identity/login/finish /v1/identity/logout /v1/identity/guest/invite /v1/identity/staff/invite /v1/identity/staff/revoke /v1/status /v1/work /v1/work/* /v1/stays/checkout /v1/requests
+	@desk path /health /v1/identity/setup /v1/identity/board /v1/identity/desk /v1/identity/me /v1/identity/register/begin /v1/identity/register/finish /v1/identity/login/begin /v1/identity/login/finish /v1/identity/logout /v1/identity/guest/invite /v1/identity/staff/invite /v1/identity/staff/revoke /v1/status /v1/work /v1/work/* /v1/stays/checkout /v1/requests
 	route {
 		reverse_proxy @desk https://harness:8777 {
 			transport http {

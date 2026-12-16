@@ -3,6 +3,7 @@ services:
   harness:
     environment:
       HOTEL_NAMED_IDENTITY: "1"
+      HOTEL_BROWSER_BOOTSTRAP: ${HOTEL_BROWSER_BOOTSTRAP:-0}
       HOTEL_ORIGIN: http://localhost:${HOTEL_SECURE_DASHBOARD_PORT}
   demo-session:
     profiles: [legacy-shared-accounts]

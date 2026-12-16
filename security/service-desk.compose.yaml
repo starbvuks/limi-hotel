@@ -55,6 +55,7 @@ services:
     user: "${HOTEL_DESK_RUNTIME_USER:-0:0}"
     environment:
       HOTEL_CERT_REVISION: ${HOTEL_CERT_REVISION:-local}
+      HOTEL_DESK_CONFIG_REVISION: ${HOTEL_DESK_CONFIG_REVISION:-local}
       XDG_CONFIG_HOME: /tmp/caddy-config
       XDG_DATA_HOME: /tmp/caddy-data
     ports:

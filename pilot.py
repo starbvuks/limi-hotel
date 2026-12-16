@@ -632,6 +632,20 @@ def manage_identity(db, method, path, body, header, role):
                 "staff_profiles": [{"id": key, "name": value["name"]} for key, value in PROPERTY["staff"].items()],
                 "staff": db.execute("""SELECT username,display_name,profile,credential IS NOT NULL AS registered
                     FROM hotel_people WHERE role='staff' AND revoked_at IS NULL ORDER BY username""").fetchall()}
+    if method == "GET" and operation == "board":
+        rows = db.execute("""SELECT c.id,c.room,c.status,r.state AS review,r.queue,r.service,
+            w.status AS delivery,w.due,t.details AS trace, a.message IS NOT NULL AS answered,
+            (n.work_id IS NOT NULL AND w.status IN ('queued','claimed')) AS overdue
+            FROM cases c LEFT JOIN request_reviews r ON r.case_id=c.id
+            LEFT JOIN work w ON w.case_id=c.id
+            LEFT JOIN review_trace t ON t.case_id=c.id
+            LEFT JOIN case_responses a ON a.case_id=c.id
+            LEFT JOIN deadline_notices n ON n.work_id=w.id
+            ORDER BY c.created DESC LIMIT 100""")
+        roles = {key: value for key, value in json.loads((ROOT / "config/roles.json").read_text())["roles"].items()
+                 if value["kind"] != "human"}
+        return {"items": [{**row, "trace": json.loads(row["trace"]) if row["trace"] else None} for row in rows],
+                "roles": roles}
     need(method == "POST", 404, "endpoint_not_found")
     try:
         if operation == "staff/invite":
@@ -1021,7 +1035,21 @@ class Handler(BaseHTTPRequestHandler):
             if self.command == "POST":
                 database.lock_workflow(db)
             ceremony = re.fullmatch(r"/v1/identity/(register|login)/(begin|finish)", path.path)
-            if NAMED_IDENTITY and ceremony and self.command == "POST":
+            if NAMED_IDENTITY and path.path == "/v1/identity/setup":
+                need(os.environ.get("HOTEL_BROWSER_BOOTSTRAP") == "1", 404, "endpoint_not_found")
+                audit_actor.update(role="local-setup", operation="identity.local_setup")
+                if self.command == "GET":
+                    result = {"needs_setup": registration.setup_needed(db)}
+                else:
+                    need(self.command == "POST", 404, "endpoint_not_found")
+                    need(self.headers.get("Origin") == os.environ.get("HOTEL_ORIGIN"), 403, "open_at_localhost")
+                    try:
+                        # Roll back a rejected setup attempt before committing the audit record.
+                        with db.transaction():
+                            result = registration.issue_operator(db, body, browser=True)
+                    except staff_identity.IdentityError as exc:
+                        code, result = exc.status, {"error": exc.reason}
+            elif NAMED_IDENTITY and ceremony and self.command == "POST":
                 audit_actor["operation"] = "identity." + ".".join(ceremony.groups())
                 try:
                     result = registration.ceremony(db, body, *ceremony.groups(), audit_actor)

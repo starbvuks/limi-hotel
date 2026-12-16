@@ -23,7 +23,7 @@ Run `bash scripts/london-kitchen.sh stop`, then run `HOTEL_SECURE_STATION=a bash
 
 ## Named staff and guest registration
 
-Run `bash scripts/identity-desk.sh up` and use the [named identity walkthrough](docs/named-identity.md) to bootstrap the front desk, register guests and staff with passkeys, and test the request and checkout flow.
+Run `bash scripts/identity-desk.sh up` on the Docker host. Open the [named desk](http://localhost:18861/hotel/guest), select **Set up desk**, and follow the [browser walkthrough](docs/named-identity.md) to register guests and staff with passkeys, watch automatic dispatch on the task board, complete a request and check out.
 
 ## Two-floor shift rehearsal
 

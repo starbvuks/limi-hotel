@@ -33,6 +33,9 @@ CREATE TABLE IF NOT EXISTS hotel_identity_sessions (
 CREATE TABLE IF NOT EXISTS hotel_case_owners (
   case_id TEXT PRIMARY KEY REFERENCES cases(id), person TEXT NOT NULL REFERENCES hotel_people(id)
 );
+CREATE TABLE IF NOT EXISTS hotel_setup_completed (
+  operator TEXT PRIMARY KEY REFERENCES hotel_people(id)
+);
 """
 
 
@@ -122,6 +125,24 @@ def usable_invite(db, person, code):
                       (code, person, time(), time())).fetchone()
 
 
+def setup_needed(db):
+    return not db.execute("""SELECT 1 FROM hotel_setup_completed UNION ALL
+        SELECT 1 FROM hotel_people WHERE role='operator' AND credential IS NOT NULL AND revoked_at IS NULL
+        LIMIT 1""").fetchone()
+
+
+def issue_operator(db, body, *, browser=False):
+    require(setup_needed(db), 409, "desk_already_set_up")
+    if browser:
+        pending = db.execute("""SELECT 1 FROM hotel_registration_invites i
+            JOIN hotel_people p ON p.id=i.person WHERE p.role='operator' AND i.expires>%s""", (time(),)).fetchone()
+        require(not pending, 409, "setup_in_progress")
+    prior = db.execute("""SELECT username FROM hotel_people
+        WHERE role='operator' AND revoked_at IS NULL""").fetchone()
+    require(not prior or prior["username"] == username_for(body.get("username")), 409, "setup_already_started")
+    return invite(db, body, "operator")
+
+
 def ceremony(db, body, purpose, step, audit_actor):
     username = username_for(body.get("username"))
     person = lookup(db, username)
@@ -174,6 +195,8 @@ def ceremony(db, body, purpose, step, audit_actor):
         db.execute("UPDATE hotel_people SET credential=%s,credential_id=%s WHERE id=%s",
                    (bytes(credential), credential.credential_id, ident))
         db.execute("DELETE FROM hotel_registration_invites WHERE person=%s", (ident,))
+        if person["role"] == "operator":
+            db.execute("INSERT INTO hotel_setup_completed VALUES(%s)", (ident,))
     stay = claims["id"] if claims else None
     room = claims["room"] if claims else None
     now = time()
@@ -199,11 +222,8 @@ def bootstrap():
     args = parser.parse_args()
     with database.connect(dict_row) as db, db.transaction():
         database.lock_workflow(db)
-        prior = db.execute("SELECT username FROM hotel_people WHERE role='operator' AND revoked_at IS NULL").fetchone()
-        if prior and prior["username"] != username_for(args.username):
-            raise SystemExit("This desk already has a front desk account.")
         try:
-            issued = invite(db, vars(args), "operator")
+            issued = issue_operator(db, vars(args))
         except IdentityError as exc:
             raise SystemExit(exc.reason) from exc
         audit.record(db, "POST", "", 200, role="local-bootstrap", operation="identity.bootstrap")

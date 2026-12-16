@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export HOTEL_SECURE_STATION=a
 export HOTEL_NAMED_IDENTITY=1
+export HOTEL_BROWSER_BOOTSTRAP=1
 export HOTEL_DESK_PROJECT=limi-hotel-identity-rehearsal
 export PILOT_STATE_DIR="$PWD/.pilot/$HOTEL_DESK_PROJECT"
 export HOTEL_SECURE_DASHBOARD_PORT=18861

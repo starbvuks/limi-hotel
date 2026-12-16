@@ -1,32 +1,77 @@
 <template>
-  <div class="d-flex flex-column ga-4">
+  <v-container class="py-2 py-md-6" style="max-width: 1320px">
+  <div class="d-flex flex-column ga-5">
     <v-alert v-if="error" type="error" variant="tonal" role="alert">{{ error }}</v-alert>
     <v-alert v-if="notice" type="info" variant="tonal" role="status">{{ notice }}</v-alert>
-    <template v-if="!person">
-      <p>Use the username and one-time code from the front desk to register a passkey. Returning guests and staff can sign in with their saved passkey.</p>
-      <v-form @submit.prevent="authenticate(false)">
-        <v-text-field v-model.trim="username" label="Username" autocomplete="username" maxlength="40" />
-        <v-text-field v-model.trim="code" label="One-time registration code" type="password" autocomplete="off" />
-        <div class="d-flex flex-wrap ga-2">
-          <v-btn type="submit" color="primary" :disabled="busy || !username">Sign in with passkey</v-btn>
-          <v-btn variant="outlined" :disabled="busy || !username || !code" @click="authenticate(true)">Register passkey</v-btn>
-        </div>
-      </v-form>
-    </template>
+    <v-row v-if="!person" class="align-stretch" no-gutters>
+      <v-col cols="12" md="6">
+        <v-sheet color="primary" rounded="xl" class="pa-6 pa-md-12 h-100 d-flex flex-column justify-space-between">
+          <div>
+            <v-icon icon="mdi-door-open" size="36" class="mb-6" />
+            <h1 class="text-h3 font-weight-bold mb-4">LIMI Hotel</h1>
+            <p class="text-h6 font-weight-regular">Guest service, from arrival to checkout.</p>
+          </div>
+          <v-list bg-color="transparent" class="mt-6" density="compact">
+            <v-list-item prepend-icon="mdi-bed-outline" title="Guest" subtitle="Request service and see its progress." />
+            <v-list-item prepend-icon="mdi-bell-concierge-outline" title="Front desk" subtitle="Manage stays, access and live service." />
+            <v-list-item prepend-icon="mdi-clipboard-check-outline" title="Staff" subtitle="Claim and complete work in your queue." />
+          </v-list>
+        </v-sheet>
+      </v-col>
+      <v-col cols="12" md="6" class="pa-5 pa-md-10">
+        <v-progress-linear v-if="starting" indeterminate color="primary" aria-label="Checking desk setup" />
+        <template v-else>
+          <v-tabs v-model="accessMode" color="primary" class="mb-6" aria-label="Desk access">
+            <v-tab v-if="needsSetup" value="setup">Set up desk</v-tab>
+            <v-tab value="sign-in">Sign in</v-tab>
+            <v-tab value="register">Use invitation</v-tab>
+          </v-tabs>
+          <v-form v-if="accessMode === 'setup' && needsSetup" @submit.prevent="authenticate(true, true)">
+            <h2 class="text-h5 font-weight-bold mb-2">Create your front desk</h2>
+            <p class="text-body-2 mb-6">Register the first operator for this local rehearsal. Use a test name and your device’s passkey.</p>
+            <v-text-field v-model.trim="setupName" label="Display name" maxlength="80" variant="outlined" />
+            <v-text-field v-model.trim="username" label="Username" autocomplete="username" maxlength="40" variant="outlined" />
+            <v-btn type="submit" color="primary" size="large" block :loading="busy" :disabled="!username || !setupName">Create desk and passkey</v-btn>
+          </v-form>
+          <v-form v-else @submit.prevent="authenticate(accessMode === 'register')">
+            <h2 class="text-h5 font-weight-bold mb-2">{{ accessMode === 'register' ? 'Activate your invitation' : 'Sign in to the hotel' }}</h2>
+            <p class="text-body-2 mb-6">{{ accessMode === 'register' ? 'Use the one-time invitation from the front desk.' : 'Use the passkey you registered on this device or account.' }}</p>
+            <v-text-field v-model.trim="username" label="Username" autocomplete="username" maxlength="40" variant="outlined" />
+            <v-text-field v-if="accessMode === 'register'" v-model.trim="code" label="One-time registration code" type="password" autocomplete="off" variant="outlined" />
+            <v-btn type="submit" color="primary" size="large" block :loading="busy" :disabled="!username || (accessMode === 'register' && !code)">
+              {{ accessMode === 'register' ? 'Register passkey' : 'Sign in with passkey' }}
+            </v-btn>
+          </v-form>
+        </template>
+      </v-col>
+    </v-row>
     <template v-else>
-      <div class="d-flex flex-wrap ga-3 align-center">
-        <strong>{{ person.display_name }}</strong>
-        <span>{{ person.role === 'guest' ? 'Room ' + person.room : person.role === 'operator' ? 'Front desk' : 'Staff' }}</span>
-        <v-btn variant="text" @click="signOut">Sign out</v-btn>
-      </div>
+      <v-sheet color="primary" rounded="xl" class="pa-6 d-flex flex-wrap ga-4 align-center justify-space-between">
+        <div>
+          <p class="text-body-2 mb-1">{{ person.display_name }}</p>
+          <h1 class="text-h4 font-weight-bold">{{ person.role === 'guest' ? 'Room ' + person.room : person.role === 'operator' ? 'Front desk' : 'Work queue' }}</h1>
+        </div>
+        <v-btn variant="outlined" prepend-icon="mdi-logout" @click="signOut">Sign out</v-btn>
+      </v-sheet>
       <template v-if="person.role === 'operator' && desk">
-        <v-card v-if="invite" title="One-time invitation" variant="outlined">
+        <v-tabs v-model="deskView" color="primary" aria-label="Front desk views">
+          <v-tab value="stays" prepend-icon="mdi-bed-outline">Stays</v-tab>
+          <v-tab value="staff" prepend-icon="mdi-account-group-outline">Staff</v-tab>
+          <v-tab value="board" prepend-icon="mdi-view-column-outline">Task board</v-tab>
+          <v-tab value="workflow" prepend-icon="mdi-source-branch">Agents &amp; releases</v-tab>
+        </v-tabs>
+        <v-card v-if="invite" title="One-time invitation" variant="tonal" color="primary">
           <v-card-text>
-            <p class="mb-3">Give this code directly to {{ invite.username }}. It expires in 10 minutes.</p>
-            <v-text-field :model-value="invite.code" label="Registration code" readonly />
-            <v-btn variant="text" @click="invite = null">Dismiss invitation</v-btn>
+            <p class="mb-3">For {{ invite.username }}. It expires in 10 minutes.</p>
+            <div class="d-flex flex-wrap ga-2">
+              <v-btn :href="inviteLink" target="_blank" rel="noopener noreferrer" variant="flat" color="primary">Open registration</v-btn>
+              <v-btn variant="outlined" @click="copyInvite">Copy invite link</v-btn>
+              <v-btn variant="text" @click="invite = null">Dismiss</v-btn>
+            </div>
           </v-card-text>
         </v-card>
+        <v-row v-if="deskView === 'stays'">
+        <v-col cols="12" md="6">
         <v-card title="Guest registration" variant="outlined">
           <v-card-text>
             <v-form @submit.prevent="inviteGuest">
@@ -39,6 +84,8 @@
             </v-form>
           </v-card-text>
         </v-card>
+        </v-col>
+        <v-col cols="12" md="6">
         <v-card title="Active stays" variant="outlined">
           <v-list v-if="desk.stays.length">
             <v-list-item v-for="stay in desk.stays" :key="stay.id" :title="'Room ' + stay.room"
@@ -51,7 +98,9 @@
           </v-list>
           <v-card-text v-else>No active stays.</v-card-text>
         </v-card>
-        <v-card title="Staff access" variant="outlined">
+        </v-col>
+        </v-row>
+        <v-card v-if="deskView === 'staff'" title="Staff access" variant="outlined">
           <v-card-text>
             <v-form @submit.prevent="inviteStaff">
               <v-text-field v-model.trim="staffName" label="Staff name" maxlength="80" />
@@ -70,16 +119,84 @@
             </v-list-item>
           </v-list>
         </v-card>
+        <template v-if="deskView === 'board'">
+          <div class="d-flex flex-wrap align-center justify-space-between ga-3">
+            <div>
+              <h2 class="text-h5 font-weight-bold">Service activity</h2>
+              <p class="text-body-2">The latest 100 requests, from intake to completion.</p>
+            </div>
+            <v-select v-model="boardRoom" label="Room filter" :items="desk.rooms" clearable density="compact" variant="outlined" hide-details class="flex-grow-0" style="min-width: 170px" />
+          </div>
+          <v-row>
+            <v-col v-for="lane in lanes" :key="lane.name" cols="12" sm="6" lg="3">
+              <v-sheet color="surface" rounded="lg" border class="pa-3 h-100">
+                <div class="d-flex align-center justify-space-between mb-3">
+                  <h3 class="text-subtitle-1 font-weight-bold">{{ lane.name }}</h3>
+                  <v-chip size="small" :color="lane.color" variant="tonal">{{ lane.items.length }}</v-chip>
+                </div>
+                <p v-if="!lane.items.length" class="text-body-2 px-2 py-4">No requests</p>
+                <v-expansion-panels v-else variant="accordion">
+                  <v-expansion-panel v-for="item in lane.items" :key="item.id">
+                    <v-expansion-panel-title>
+                      <div class="text-left">
+                        <div class="font-weight-medium">Room {{ item.room }}</div>
+                        <div class="text-caption">{{ item.queue || item.service || 'Guest request' }} · {{ item.id.slice(0, 8) }}</div>
+                      </div>
+                    </v-expansion-panel-title>
+                    <v-expansion-panel-text>
+                      <v-chip v-if="item.overdue" size="small" color="error" class="mb-3">Overdue</v-chip>
+                      <v-list density="compact">
+                        <v-list-item title="Intake" subtitle="Request recorded" />
+                        <v-list-item title="Reviewer" :subtitle="item.trace?.model || (item.trace ? 'Policy fallback' : 'Waiting for reviewer')" />
+                        <v-list-item v-for="entry in item.trace?.offered || []" :key="entry.tool" :title="entry.tool"
+                                     :subtitle="'Offered options: ' + entry.choices.join(', ')" />
+                        <v-list-item v-if="item.trace?.selected" title="Tool selected" :subtitle="item.trace.selected.tool + ' · ' + item.trace.selected.argument + ' = ' + item.trace.selected.value" />
+                        <v-list-item v-if="item.trace?.service_rule || item.trace?.issue" title="Routing evidence" :subtitle="item.trace.service_rule || item.trace.issue" />
+                        <v-list-item v-if="item.delivery" title="Work order" :subtitle="item.delivery" />
+                        <v-list-item v-if="item.answered" title="Guest update" subtitle="Response saved" />
+                      </v-list>
+                    </v-expansion-panel-text>
+                  </v-expansion-panel>
+                </v-expansion-panels>
+              </v-sheet>
+            </v-col>
+          </v-row>
+        </template>
+        <v-row v-if="deskView === 'workflow'">
+          <v-col cols="12" md="7">
+            <v-card title="Agent and workflow responsibilities" variant="outlined">
+              <v-list lines="two">
+                <v-list-item v-for="(role, key) in workflowRoles" :key="key" :title="role.label" :subtitle="role.scope">
+                  <template #append><v-chip size="small" variant="tonal">{{ role.kind }}</v-chip></template>
+                </v-list-item>
+              </v-list>
+            </v-card>
+          </v-col>
+          <v-col cols="12" md="5">
+            <v-card title="Repository and releases" variant="outlined">
+              <v-list lines="two">
+                <v-list-item href="https://github.com/starbvuks/limi-hotel" target="_blank" rel="noopener noreferrer" title="Hotel repository" subtitle="Release definitions, wiki and room templates" prepend-icon="mdi-github" />
+                <v-list-item href="https://github.com/starbvuks/limi-hotel/actions" target="_blank" rel="noopener noreferrer" title="GitHub Actions" subtitle="Prepare property files, validate and build releases" prepend-icon="mdi-play-box-outline" />
+                <v-list-item href="https://github.com/starbvuks/limi-hotel/blob/main/config/project.json" target="_blank" rel="noopener noreferrer" title="GitHub Projects configuration" subtitle="Board fields and room filters" prepend-icon="mdi-view-column-outline" />
+              </v-list>
+            </v-card>
+          </v-col>
+        </v-row>
       </template>
       <template v-if="person.role === 'guest'">
+        <v-card title="Request service" variant="outlined">
+        <v-card-text>
         <v-form @submit.prevent="submitRequest">
           <v-textarea v-model.trim="message" label="What can we help with?" maxlength="500" counter rows="2" />
           <v-btn type="submit" color="primary" :disabled="busy || !message">Send request</v-btn>
         </v-form>
+        </v-card-text>
+        </v-card>
         <v-card title="Your requests" variant="outlined">
           <v-card-text v-if="!cases.length">No requests yet.</v-card-text>
           <v-list v-else>
-            <v-list-item v-for="item in cases" :key="item.id" :title="item.request" :subtitle="caseLabel(item)" />
+            <v-list-item v-for="item in cases.slice().reverse()" :key="item.id" :title="item.request" :subtitle="caseLabel(item)"
+              :prepend-icon="item.status === 'completed' ? 'mdi-check-circle-outline' : 'mdi-clock-outline'" />
           </v-list>
         </v-card>
       </template>
@@ -98,6 +215,7 @@
       </v-card>
     </template>
   </div>
+  </v-container>
 </template>
 <script>
 export default {
@@ -107,15 +225,56 @@ export default {
             desk: null, invite: null, room: null, guestName: "", guestUser: "", staffName: "", staffUser: "",
             profile: null, confirmCheckout: null, confirmStaff: null, message: "", requestKey: null,
             cases: [], cards: [], coverage: null, timer: null,
+            starting: true, needsSetup: false, accessMode: "sign-in", setupName: "", setupInvite: null,
+            deskView: "stays", boardRoom: null, board: [], workflowRoles: {},
         }
     },
     computed: {
         selectedStay() {
             return this.desk?.stays.find(stay => stay.room === this.room)
         },
+        inviteLink() {
+            if (!this.invite) return ""
+            const invite = new URLSearchParams({username: this.invite.username, invitation: this.invite.code})
+            return location.origin + location.pathname + "#" + invite.toString()
+        },
+        lanes() {
+            const inbox = [
+                {name: "Review", color: "warning", items: []},
+                {name: "Queued", color: "info", items: []},
+                {name: "In progress", color: "primary", items: []},
+                {name: "Closed", color: "success", items: []},
+            ]
+            for (const item of this.board) {
+                if (this.boardRoom && item.room !== this.boardRoom) continue
+                const closed = [item.delivery, item.status].some(state => ["completed", "cancelled", "closed"].includes(state))
+                const lane = closed || item.answered ? 3 :
+                    item.delivery === "claimed" ? 2 : item.delivery ? 1 : 0
+                inbox[lane].items.push(item)
+            }
+            return inbox
+        },
     },
     watch: {
         message() { this.requestKey = null },
+    },
+    async mounted() {
+        const invite = new URLSearchParams(location.hash.slice(1))
+        if (invite.has("username") && invite.has("invitation")) {
+            this.username = invite.get("username")
+            this.code = invite.get("invitation")
+            this.accessMode = "register"
+            history.replaceState(history.state, "", location.pathname + location.search)
+        }
+        try {
+            const result = await this.api("/identity/setup")
+            this.needsSetup = result.needs_setup
+            if (this.needsSetup && this.accessMode === "sign-in") this.accessMode = "setup"
+        } catch (err) {
+            if (err.status !== 404) this.error = err.message
+        } finally {
+            this.starting = false
+        }
     },
     unmounted() {
         clearInterval(this.timer)
@@ -133,7 +292,10 @@ export default {
                 cache: "no-store",
                 signal: AbortSignal.timeout(8000),
             })
-            const data = await response.json()
+            const data = await response.json().catch(() => {
+                if (response.ok) throw new Error("The desk returned an unreadable response.")
+                return {}
+            })
             if (!response.ok) {
                 if (response.status === 401 && token && token === this.token) this.clearSession()
                 const messages = {
@@ -147,8 +309,13 @@ export default {
                     identity_already_registered: "This staff member already has a passkey.",
                     work_unavailable: "This item is no longer available. The queue will refresh.",
                     invalid_username: "Use a username of 3–40 letters, numbers, periods, hyphens or underscores.",
+                    setup_in_progress: "An operator is already setting up this desk. Finish in that tab or retry when the invitation expires.",
+                    setup_already_started: "Use the original username and display name to finish setup.",
+                    desk_already_set_up: "This desk already has its first operator. Sign in with that passkey.",
                 }
-                throw new Error(messages[data.error] || data.error?.replaceAll("_", " ") || "The desk is unavailable.")
+                const error = new Error(messages[data.error] || data.error?.replaceAll("_", " ") || "The desk is unavailable.")
+                error.status = response.status
+                throw error
             }
             return data
         },
@@ -165,7 +332,7 @@ export default {
                 this.busy = false
             }
         },
-        authenticate(register) {
+        authenticate(register, setup = false) {
             return this.act(async () => {
                 if (!window.isSecureContext || !window.PublicKeyCredential?.parseCreationOptionsFromJSON ||
                     !window.PublicKeyCredential?.parseRequestOptionsFromJSON) {
@@ -173,7 +340,16 @@ export default {
                 }
                 const purpose = register ? "register" : "login"
                 const input = {username: this.username}
-                if (register) input.code = this.code
+                if (setup) {
+                    if (!this.setupInvite || this.setupInvite.expiresAt <= Date.now()) {
+                        const invitation = await this.api("/identity/setup", {
+                            username: this.username, display_name: this.setupName,
+                        })
+                        this.setupInvite = {...invitation, expiresAt: Date.now() + invitation.expires_in * 1000}
+                    }
+                    input.username = this.setupInvite.username
+                    input.code = this.setupInvite.code
+                } else if (register) input.code = this.code
                 const start = await this.api("/identity/" + purpose + "/begin", input)
                 const options = start.options.publicKey
                 const credential = register
@@ -184,6 +360,8 @@ export default {
                     ...input, challenge_id: start.challenge_id, credential: credential.toJSON(),
                 })
                 this.code = ""
+                this.setupInvite = null
+                this.needsSetup = false
                 this.token = result.token
                 this.person = result.person
                 this.timer = setInterval(() => {
@@ -197,8 +375,15 @@ export default {
             const token = this.token
             if (!token) return
             if (this.person.role === "operator") {
-                const result = await this.api("/identity/desk", undefined, token)
-                if (token === this.token) this.desk = result
+                const [result, board] = await Promise.all([
+                    this.api("/identity/desk", undefined, token),
+                    this.api("/identity/board", undefined, token),
+                ])
+                if (token === this.token) {
+                    this.desk = result
+                    this.board = board.items
+                    this.workflowRoles = board.roles
+                }
             } else if (this.person.role === "guest") {
                 const result = await this.api("/status", undefined, token)
                 if (token === this.token) this.cases = result.cases
@@ -217,11 +402,21 @@ export default {
             this.desk = null
             this.invite = null
             this.cases = []
+            this.board = []
+            this.workflowRoles = {}
             this.cards = []
             this.coverage = null
             this.message = ""
             this.room = this.profile = this.confirmCheckout = this.confirmStaff = null
             this.guestName = this.guestUser = this.staffName = this.staffUser = ""
+            this.accessMode = "sign-in"
+            this.deskView = "stays"
+        },
+        copyInvite() {
+            return this.act(async () => {
+                await navigator.clipboard.writeText(this.inviteLink)
+                this.notice = "Invitation link copied."
+            })
         },
         signOut() {
             return this.act(async () => {
