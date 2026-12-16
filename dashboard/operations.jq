@@ -40,6 +40,7 @@ def workflow_stages: {
   "agent.no_action": ["No case created", "Harness · intake ended", "Guest intake"],
   "case.received": ["Awaiting review", "Guest · button", "Towel request"],
   "work.queued": ["Waiting for staff", "Reviewer · Dispatch", "Towel request"],
+  "review.dispatched": ["Waiting for staff", "Reviewer agent · Auto-dispatch", "Towel request"],
   "work.claimed": ["Claimed by staff", "Housekeeping · Claim", "Towel request"],
   "work.handoff_requested": ["Waiting for shift handoff", "Reviewer · Offer handoff", "Towel request"],
   "work.handoff_accepted": ["Accepted by next shift", "Housekeeping · Accept", "Towel request"],
@@ -113,7 +114,7 @@ map(
   markdown("ops-build-doc"; "ops-build-group"; $build),
   (markdown("ops-health"; "ops-now-group"; "### {{ msg.payload || 'Connecting to the harness…' }}") | .order = 1),
   (markdown("ops-cases"; "ops-now-group"; "- **{{ msg.payload?.review ?? '—' }}** awaiting review\n- **{{ msg.payload?.progress ?? '—' }}** in progress\n- **{{ msg.payload?.complete ?? '—' }}** completed") | .order = 2),
-  markdown("ops-tracker-help"; "ops-tracker-group"; "The free-text form in [Guest](/hotel/guest) runs the intake model. The harness validates its tool call and creates a case for human review. A room worker executes lamp commands. Copy a workflow ID below into the Execution journal search."),
+  markdown("ops-tracker-help"; "ops-tracker-group"; "The free-text form in [Guest](/hotel/guest) runs the intake model. The reviewer agent checks the case and dispatches routine towel requests to the room's housekeeping queue. A room worker executes lamp commands. Copy a workflow ID below into the execution journal search."),
   (table("ops-tracker"; "ops-tracker-group"; [["room","Room"],["kind","Workflow"],["stage","Latest recorded step"],["actor","Triggered by"],["root","Workflow ID"]]) | .order = 2 | .maxrows = 5),
   markdown("ops-events-help"; "ops-events-group"; "The latest 40 committed events, newest first. Search a case ID to see the intake model, validated tool and arguments, and subsequent staff work. Search a run ID when no case was created, or an action ID for lamp readback. A `tool.trace` row records harness tool handling."),
   (table("ops-events"; "ops-events-group"; [["seq","Seq"],["time","UTC"],["room","Room"],["event","Event"],["actor","Triggered by"],["operation","Operation ID"],["related","Related case ID"],["evidence","Evidence"]]) | .order = 2),
@@ -151,7 +152,7 @@ map(
     "payload.error = \"agent_busy\" ? \"Intake is already working on a request. Wait and try again if needed.\" : payload.error = \"message_required\" ? \"Enter a request of up to 500 characters.\" : \"Intake could not confirm the result. Check **Your requests** before trying again.\"";
     "ops-agent-feedback"),
   (output("ops-agent-result"; "Show the committed result of model intake";
-    "payload.case ? \"**Awaiting review** · \" & $string(payload.quantity) & (payload.quantity = 1 ? \" towel\" : \" towels\") & \" · Case ` \" & payload.case & \" `\" : payload.outcome = \"running\" ? \"Intake is still running. Check Live workflows. Run `\" & payload.run & \"`\" : (payload.outcome = \"model_unavailable\" ? \"The intake model is unavailable. No case was created.\" : payload.outcome = \"no_supported_tool\" ? \"No case was created. This intake handles towel requests for your current room.\" : \"No case was created. See Live workflows for the recorded outcome.\") & \" Run `\" & payload.run & \"`\"";
+    "payload.case ? \"Case submitted · \" & $string(payload.quantity) & (payload.quantity = 1 ? \" towel\" : \" towels\") & \" · Case ` \" & payload.case & \" `\" : payload.outcome = \"running\" ? \"Intake is still running. Check Live workflows. Run `\" & payload.run & \"`\" : (payload.outcome = \"model_unavailable\" ? \"The intake model is unavailable. No case was created.\" : payload.outcome = \"no_supported_tool\" ? \"No case was created. This intake handles towel requests for your current room.\" : \"No case was created. See Live workflows for the recorded outcome.\") & \" Run `\" & payload.run & \"`\"";
     "ops-agent-feedback")),
   (read("ops-context-read"; "/v1/context"; "guest") |
     .rules += [{t: "set", p: "sessionId", pt: "msg", to: "$flowContext(\"guest\",\"stay\").stay", tot: "jsonata"}]),
@@ -178,7 +179,7 @@ map(
     "{\"review\":$count(payload.cases[status = \"received\"]),\"progress\":$count(payload.cases[status = \"in_progress\"]),\"complete\":$count(payload.cases[status = \"completed\"])}";
     "ops-cases"),
   (output("ops-events-cursor"; "Advance the event cursor and retain recent rows";
-    "($old := $flowContext(\"opsCursor\") ? $flowContext(\"opsCursor\") : 0; $prior := $flowContext(\"opsEvents\") ? $flowContext(\"opsEvents\") : []; $new := [payload.events[seq > $old].{\"seq\":seq,\"time\":$fromMillis($floor(at * 1000), \"[H01]:[m01]:[s01]\"),\"room\":room ? room : \"Property\",\"event\":kind,\"operation\":data.id ? data.id : data.operation,\"related\":data.case,\"evidence\":kind = \"agent.tool_selected\" ? data.tool & \" · quantity \" & $string(data.quantity) & \" · \" & data.model : kind = \"agent.started\" ? data.model : data.outcome ? data.outcome & (data.tool ? \" · \" & data.tool : \"\") : $exists(data.verified) ? (data.verified ? \"Verified · \" : \"Unconfirmed · \") & $string(data.observed) : data.phase ? data.phase : data.reason}]; $all := $append($prior, $new); [$all[[$max([0, $count($all) - 40])..($count($all) - 1)]]])";
+    "($old := $flowContext(\"opsCursor\") ? $flowContext(\"opsCursor\") : 0; $prior := $flowContext(\"opsEvents\") ? $flowContext(\"opsEvents\") : []; $new := [payload.events[seq > $old].{\"seq\":seq,\"time\":$fromMillis($floor(at * 1000), \"[H01]:[m01]:[s01]\"),\"room\":room ? room : \"Property\",\"event\":kind,\"operation\":data.id ? data.id : data.operation,\"related\":data.case,\"evidence\":kind = \"agent.tool_selected\" ? data.tool & \" · quantity \" & $string(data.quantity) & \" · \" & data.model : kind = \"agent.started\" ? data.model : kind = \"review.dispatched\" ? data.tool & \" · \" & data.queue & \" · \" & data.policy : data.outcome ? data.outcome & (data.tool ? \" · \" & data.tool : \"\") : $exists(data.verified) ? (data.verified ? \"Verified · \" : \"Unconfirmed · \") & $string(data.observed) : data.phase ? data.phase : data.reason}]; $all := $append($prior, $new); [$all[[$max([0, $count($all) - 40])..($count($all) - 1)]]])";
     "ops-label-events") |
     .rules = ([{t: "set", p: "receivedCursor", pt: "msg", to: "payload.cursor", tot: "msg"}] + .rules + [
       {t: "set", p: "opsEvents", pt: "flow", to: "payload", tot: "msg"},

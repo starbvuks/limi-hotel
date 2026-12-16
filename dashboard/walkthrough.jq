@@ -24,11 +24,8 @@ def walkthrough:
       [set_value($variable;"flow";$expression)]; ["guide-view"]);
   def api_action($action; $source):
     node($source) + {id: ("guide-" + $action + "-call"), x: 670, y: 1530} |
-    .rules = ([set_value("payload";"msg";"{\"id\":$flowContext(\"guideView\")." +
-      (if $action == "dispatch" then "case" else "work" end) + "}")] + .rules) |
-    if $action == "dispatch" then . else
-      (.rules[] | select(.p == "auth")) |= (.to = "$flowContext(\"guideView\").staff" | .tot = "jsonata")
-    end;
+    .rules = ([set_value("payload";"msg";"{\"id\":$flowContext(\"guideView\").work}")] + .rules) |
+    (.rules[] | select(.p == "auth")) |= (.to = "$flowContext(\"guideView\").staff" | .tot = "jsonata");
   def is_current: "($v := $flowContext(\"guideView\"); $exists($v.stay) and $v.stay = $flowContext(\"guest\",\"stay\").stay";
 
   map(
@@ -56,7 +53,7 @@ def walkthrough:
     else . end
   ) + [
     card("guide-guest"; "Guest"; 12; 2),
-    card("guide-review"; "Intake agent and front desk"; 6; 3),
+    card("guide-review"; "Intake and reviewer agents"; 6; 3),
     card("guide-housekeeping"; "Housekeeping and delivery"; 6; 4),
     message("guide-next"; "ops-start-group"; 2; "**{{ msg.payload?.next || 'Choose a room to begin.' }}**\n\n{{ msg.payload?.request || '' }}"),
     (button("start201";"guide-201";"guide-guest";"Check in to 201";1;3)),
@@ -69,29 +66,25 @@ def walkthrough:
       .name = "Write a different request" | .submit = "Send my request" | .wires = [["guide-intake-gate"]]),
     message("guide-intake-feedback"; "guide-review"; 1; "{{ msg.payload || '' }}"),
     message("guide-agent-proof"; "guide-review"; 2; "{{ msg.payload?.proof || '' }}"),
-    (button("towels";"guide-dispatch";"guide-review";"Dispatch to housekeeping";3;12) |
-      .wires = [["guide-dispatch-gate"]]),
-    message("guide-staff-state"; "guide-housekeeping"; 1; "{{ msg.payload?.delivery || 'Housekeeping receives the job after the front desk dispatches it.' }}"),
+    message("guide-review-proof"; "guide-review"; 3; "{{ msg.payload?.review || '' }}"),
+    message("guide-staff-state"; "guide-housekeeping"; 1; "{{ msg.payload?.delivery || 'Housekeeping receives the job after the reviewer agent dispatches it.' }}"),
     (button("towels";"guide-claim";"guide-housekeeping";"Claim job";2;6) | .wires = [["guide-claim-gate"]]),
     (button("towels";"guide-complete";"guide-housekeeping";"Mark delivered";3;6) | .wires = [["guide-complete-gate"]]),
     switch("guide-intake-gate"; is_current + " and $v.can.send)"; ["ops-agent-gate"]),
-    switch("guide-dispatch-gate"; is_current + " and $v.can.dispatch)"; ["guide-dispatch-call"]),
     switch("guide-claim-gate"; is_current + " and $v.can.claim)"; ["guide-claim-call"]),
     switch("guide-complete-gate"; is_current + " and $v.can.complete)"; ["guide-complete-call"]),
-    api_action("dispatch"; "approve-call"),
     api_action("claim"; "claim-call"),
     api_action("complete"; "complete-call"),
     switch("guide-refresh-after-action"; "call in [\"approve\",\"claim\",\"complete\",\"handoff\",\"accept\"]"; ["guest-ready","review-work-read"]),
     enabled("checkin";["guide-201","guide-301"]),
     enabled("checkout";["guide-checkout"]),
     enabled("send";["guide-example","guide-request"]),
-    enabled("dispatch";["guide-dispatch"]),
     enabled("claim";["guide-claim"]),
     enabled("complete";["guide-complete"]),
     change("guide-feedback-copy"; "Summarize the intake result";
-      [set_value("payload";"msg";"$contains(payload, \"**Awaiting review**\") ? \"The agent created the case.\" : $replace(payload, /[*\\x60]/, \"\")")];
+      [set_value("payload";"msg";"$contains(payload, \"Case submitted\") ? \"The intake agent filed the case.\" : $replace(payload, /[*\\x60]/, \"\")")];
       ["guide-intake-feedback"]),
-    state_capture("guide-guest-state"; "guideGuest"; "{\"stay\":sessionId,\"cases\":payload.cases,\"events\":[payload.events[kind in [\"agent.tool_selected\",\"agent.case_created\"]]]}"),
+    state_capture("guide-guest-state"; "guideGuest"; "{\"stay\":sessionId,\"cases\":payload.cases,\"events\":[payload.events[kind in [\"agent.tool_selected\",\"agent.case_created\",\"review.dispatched\"]]]}"),
     state_capture("guide-work-state"; "guideWork"; "{\"cards\":payload.cards,\"coverage\":payload.coverage}"),
     state_capture("guide-save-run"; "#:(stay)::guideRun"; "{\"run\":payload.run,\"case\":payload.case,\"quantity\":payload.quantity,\"stay\":sessionId}"),
     change("guide-view"; "Show one request and its next authorized step"; [
@@ -112,16 +105,17 @@ def walkthrough:
         )};
         $staff := $canCover($actor) ? $actor : ($job.assignee ? false : true) and $canCover(\"staff-evening\") ? \"staff-evening\" : null;
         $complete := $case.status = \"completed\";
-        $dispatch := $case.status = \"received\";
+        $awaitingReview := $case.status = \"received\";
         $claim := $boolean($staff) and $job.status in [\"queued\",\"escalated\"];
         $deliver := $boolean($staff) and $job.status = \"claimed\" and ($job.handoff_to ? false : true);
         $selected := $guestFeed.events[kind = \"agent.tool_selected\" and data.id = $run.run][0].data;
+        $review := $guestFeed.events[kind = \"review.dispatched\" and data.case = $case.id][0].data;
         $room := $guest.room ? \"Room \" & $guest.room : \"\";
         $caseLine := $run.case ? $room & \" · \" & $string($run.quantity) & ($run.quantity = 1 ? \" towel\" : \" towels\") : $room;
         $next := $not($exists($guest.stay)) ? \"Check in to Room 201 or 301 to start.\" :
           $busy ? \"Intake is running. The model is choosing a tool.\" :
           $complete ? \"Delivered. Guest status is complete. Check out or send another request.\" :
-          $dispatch ? \"Front desk is up next. Select Dispatch to housekeeping.\" :
+          $awaitingReview ? \"The reviewer agent is checking the request. Watch Review for any case left pending.\" :
           $claim ? \"Housekeeping is up next. Select Claim job.\" :
           $deliver ? \"Housekeeping has the job. Select Mark delivered to confirm delivery.\" :
           $job.handoff_to ? \"Waiting for shift handoff. Open Housekeeping from the sidebar to continue.\" :
@@ -132,14 +126,15 @@ def walkthrough:
           $job.id ? $room & \" · Floor \" & $job.floor & \"\n\n\" &
             ($job.handoff_to ? \"Shift handoff pending.\" : $job.assignee ? \"Housekeeping has claimed the job.\" : \"Waiting for housekeeping to claim the job.\") &
             ($staff ? \"\n\nYou are acting as \" & ($staff = \"staff-evening\" ? \"evening housekeeping.\" : \"day housekeeping for Floor \" & $job.floor & \".\") : \"\") : \"\";
-        {\"stay\":$guest.stay,\"case\":$case.id,\"work\":$job.id,\"staff\":$staff,
+        {\"stay\":$guest.stay,\"work\":$job.id,\"staff\":$staff,
          \"next\":$next,\"request\":$caseLine,\"delivery\":$delivery,
          \"proof\":$selected ? \"Model \" & $selected.model & \" · Tool case.submit · Quantity \" & $string($selected.quantity) : \"\",
+         \"review\":$review ? \"Reviewer agent dispatched to Floor \" & $review.floor & \" housekeeping · Tool case.approve\" : \"\",
          \"can\":{\"checkin\":$not($exists($flowContext(\"stayId\",\"stay\"))) and $not($exists($flowContext(\"starting\"))),\"checkout\":$exists($flowContext(\"stayId\",\"stay\")),
-         \"send\":$exists($guest.stay) and $not($busy) and ($not($exists($run.case)) or $complete),\"dispatch\":$dispatch,\"claim\":$claim,\"complete\":$deliver}}
+         \"send\":$exists($guest.stay) and $not($busy) and ($not($exists($run.case)) or $complete),\"claim\":$claim,\"complete\":$deliver}}
       )"),
       {t:"set",p:"guideView",pt:"flow",to:"payload",tot:"msg"},
       {t:"delete",p:"headers",pt:"msg"}, {t:"delete",p:"body",pt:"msg"}, {t:"delete",p:"filename",pt:"msg"}
-    ]; ["guide-next","guide-agent-proof","guide-staff-state","guide-enable-checkin","guide-enable-checkout",
-        "guide-enable-send","guide-enable-dispatch","guide-enable-claim","guide-enable-complete"])
+    ]; ["guide-next","guide-agent-proof","guide-review-proof","guide-staff-state","guide-enable-checkin","guide-enable-checkout",
+        "guide-enable-send","guide-enable-claim","guide-enable-complete"])
   ];

@@ -41,7 +41,8 @@ The harness is the only writer of stay, case, work, and event state. The dashboa
 ```mermaid
 sequenceDiagram
   actor G as Guest
-  participant R as Reviewer
+  participant R as Reviewer policy workflow
+  actor F as Front desk
   participant API as Hotel harness
   participant Model as Local Qwen
   participant DB as SQLite
@@ -53,14 +54,15 @@ sequenceDiagram
   API->>API: Validate tool, quantity and active stay
   API->>DB: Create case and case.received atomically
   API->>DB: Link agent run to case
-  R->>API: case.approve · independent reviewer role
-  API->>DB: Link one work order and record work.queued
+  R->>DB: Read pending cases and active stays
+  R->>API: case.approve · routine towel policy
+  API->>DB: Link one work order and record review.dispatched
   H->>API: work.list · active shift and floor grant
   API-->>H: Eligible work cards
   H->>API: work.claim
   API->>DB: Assign work and store claim event
   opt Shift change
-    R->>API: Offer handoff to authorized evening worker
+    F->>API: Offer handoff to authorized evening worker
     H->>API: Accept as the named recipient
     API->>DB: Transfer owner while preserving deadline
   end

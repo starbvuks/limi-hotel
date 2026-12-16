@@ -4,6 +4,7 @@ services:
     environment:
       PILOT_AGENT_URL: ${PILOT_AGENT_URL:-http://host.docker.internal:8098/v1/chat/completions}
       PILOT_AGENT_MODEL: ${PILOT_AGENT_MODEL:-qwen_qwen3-4b-instruct-2507}
+      PILOT_AUTO_REVIEW: "1"
     volumes:
       - ${PILOT_STATE_DIR:?Use an isolated operations state directory}/property.json:/app/config/property.json:ro
   room-202:

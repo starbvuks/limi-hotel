@@ -1,6 +1,6 @@
 ## What is running right now
 
-This console drives four containers on the pilot Mac. The harness runs the workflow rules and connects to the existing local Qwen model for free-text guest intake. A person makes the review and housekeeping decisions.
+This console drives four containers on the pilot Mac. The harness runs the workflow rules and connects to the existing local Qwen model for free-text guest intake. The reviewer agent dispatches routine towel cases using the property policy. Staff claim and confirm delivery.
 
 | Service | What it executes | Where to see the evidence |
 |---|---|---|
@@ -11,7 +11,7 @@ This console drives four containers on the pilot Mac. The harness runs the workf
 
 ### What drives each workflow
 
-- **Towels**. The free-text form runs model intake and the button submits a typed case directly. Either path leaves a case awaiting review. The reviewer clicks **Dispatch**. The harness creates a work order and makes it visible to staff covering that floor and shift. Staff claim and complete it. The guest view reads the resulting status from the harness.
+- **Towels**. The free-text form runs model intake and the button submits a typed case directly. Both paths write a case. The reviewer agent checks the active stay, quantity and floor queue before creating a single work order. Staff see the job if their shift covers that floor. Staff claim and complete it. The guest view reads the resulting status from the harness.
 - **Room control**. The guest button sends a typed lamp action. The harness queues it. The room worker polls for a lease, writes the simulator, reads it back and reports the result. Lease polling and individual sensor samples are not part of the event journal.
 
 ## Built, rehearsed, and still to develop
@@ -20,7 +20,7 @@ This console drives four containers on the pilot Mac. The harness runs the workf
 |---|---|---|
 | Guest, room, staff and property workspaces | Scoped configuration, typed tools and wiki retrieval run in the pilot | Feed real stay and staff assignments into the same contracts |
 | Workflow engine and status | Durable case and action state, deduplication, floor and shift authorization, handoff, escalation and a polling UI | Integrate the live relay, reconnect/replay in the clients, and operator alerts with a site recovery plan |
-| Model agents | One live model-assisted intake for towel delivery with a journal of validated tool calls and case outcomes | Connect the LIMI model harness and extend tool coverage and reviewer assistance with explicit approval rules |
+| Model agents | One live model-assisted intake for towel delivery with a journal of validated tool calls and case outcomes | Connect the LIMI model harness and define approval rules for additional request types |
 | Home Assistant and floor plan | Separate Room 201 fixture rehearsal uses a gateway and readback. The two-room operations UI uses simulators | Generalize the secure gateway beyond Room 201, commission the first property's device inventory, and verify a real device with local fallback |
 | Identity and secure clients | Separate two-room API rehearsal exercises TLS, staff passkeys, scoped guest grants, checkout revocation and audit | Connect real Bifrost issuance, PMS or front-desk stay events, the staff directory, and authenticated guest and staff clients |
 | Native app and voice | Gesture/card and app-local voice contracts are specified. The tested client is the local web console | Wire native guest and staff screens to authenticated APIs. Add on-device assistant voice and WebRTC for live media |

@@ -30,6 +30,7 @@ WORKSPACES = json.loads((ROOT / "config/workspaces.json").read_text())["workspac
 IDENTITY = Path(os.getenv("PILOT_IDENTITY", "/run/pilot/identity.json"))
 DB = Path(os.getenv("PILOT_DB", "/data/hotel.db"))
 WORK_DEADLINE = int(os.getenv("PILOT_WORK_DEADLINE_SECONDS", PROPERTY["escalate_after_seconds"]))
+AUTO_REVIEW = not SECURE and os.getenv("PILOT_AUTO_REVIEW") == "1"
 AGENT_SLOT = BoundedSemaphore()
 
 SCHEMA = """
@@ -160,7 +161,7 @@ def expire(db):
         mark(db, "work.escalated", {"id": task["id"], "to": "reviewer"}, task["stay"], task["room"])
 
 
-def run_deadlines():
+def run_workflows():
     while True:
         sleep(1)
         db = connect()
@@ -168,8 +169,10 @@ def run_deadlines():
             with db:
                 db.execute("BEGIN IMMEDIATE")
                 expire(db)
+                if AUTO_REVIEW:
+                    review_towel_cases(db)
         except sqlite3.Error:
-            logging.exception("Could not advance pilot deadlines")
+            logging.exception("Could not advance pilot workflows")
         finally:
             db.close()
 
@@ -192,6 +195,37 @@ def staff_scope(shifts, actor, floor):
     need(entry is not None, 403, "staff_grant_unknown")
     need(entry["active"], 403, "shift_inactive")
     need(floor in entry["floors"], 403, "floor_scope_denied")
+
+
+def approve_case(db, case):
+    prior = db.execute("SELECT id,status FROM work WHERE case_id=?", (case["id"],)).fetchone()
+    if prior:
+        return dict(prior)
+    work, due = new_id(), time() + WORK_DEADLINE
+    db.execute("INSERT INTO work VALUES(?,?,?,NULL,?)", (work, case["id"], "queued", due))
+    db.execute("UPDATE cases SET status='in_progress' WHERE id=?", (case["id"],))
+    mark(db, "work.queued", {"id": work, "case": case["id"], "due": due}, case["stay"], case["room"])
+    return {"id": work, "status": "queued"}
+
+
+def review_towel_cases(db):
+    policy = WORKSPACES["reviewer_agent"]
+    if "case.approve" not in policy["tools"]:
+        return
+    # The current case contract admits only validated towel requests.
+    cases = db.execute("""SELECT c.* FROM cases c JOIN stays s ON s.id=c.stay AND s.room=c.room
+                          WHERE c.status='received' AND s.active=1 AND s.expires>?
+                          ORDER BY c.created, c.id""", (time(),)).fetchall()
+    quantity = TOOLS["tools"]["case.submit"]["fields"]["quantity"]
+    for case in cases:
+        floor = PROPERTY["rooms"].get(case["room"], {}).get("floor")
+        queue = PROPERTY["floors"].get(floor, {}).get("housekeeping_queue")
+        if not queue or not quantity["minimum"] <= case["quantity"] <= quantity["maximum"]:
+            continue
+        work = approve_case(db, case)
+        mark(db, "review.dispatched",
+             {"id": work["id"], "case": case["id"], "tool": "case.approve",
+              "policy": policy["policy"], "floor": floor, "queue": queue}, case["stay"], case["room"])
 
 
 def work_cards(db, actor, role):
@@ -430,14 +464,7 @@ def dispatch(db, method, path, query, body, header, peer=None, audit_actor=None)
     if len(parts) == 5 and parts[2] == "cases" and parts[4] == "approve" and path.startswith("/v1/"):
         scope(role, "reviewer")
         case = one(db, "SELECT * FROM cases WHERE id=?", parts[3])
-        prior = db.execute("SELECT id,status FROM work WHERE case_id=?", (case["id"],)).fetchone()
-        if prior:
-            return dict(prior)
-        work, due = new_id(), time() + WORK_DEADLINE
-        db.execute("INSERT INTO work VALUES(?,?,?,NULL,?)", (work, case["id"], "queued", due))
-        db.execute("UPDATE cases SET status='in_progress' WHERE id=?", (case["id"],))
-        mark(db, "work.queued", {"id": work, "case": case["id"], "due": due}, case["stay"], case["room"])
-        return {"id": work, "status": "queued"}
+        return approve_case(db, case)
     if path.startswith("/v1/work/"):
         need(len(parts) == 5 and parts[4] in ("claim", "complete", "handoff", "accept"),
              404, "unknown_work_action")
@@ -671,7 +698,7 @@ def main():
                 db.execute("ALTER TABLE stays ADD COLUMN session_expires REAL")
             db.executescript(staff_identity.SCHEMA)
             db.execute(audit.OUTBOX)
-    Thread(target=run_deadlines, daemon=True).start()
+    Thread(target=run_workflows, daemon=True).start()
     server_class = TLSServer if SECURE else ThreadingHTTPServer
     server = server_class((os.getenv("PILOT_BIND", "127.0.0.1"), 8777), Handler)
     if SECURE:
