@@ -1,0 +1,32 @@
+name: Validate property
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  property:
+    if: github.event.repository.private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Check property, repository links and private board scope
+        run: |
+          set -eu
+          test -s wiki/hotel.md
+          jq -e -s --arg repo "$GITHUB_REPOSITORY" '
+            .[0] as $site | .[1] as $board |
+            ("limi-hotel-" + $site.property) as $name |
+            ($repo | endswith("/" + $name)) and
+            ($site.property | test("^[a-z][a-z0-9-]{0,47}$")) and
+            ($site.source | test("^[0-9a-f]{40}$")) and
+            ($site.rooms | length > 0) and
+            ($board.visibility == "private") and
+            ($board.repositories | sort == (["limi-hotel-pilot", $name, ($name + "-room-template")] +
+               [$site.rooms[].repository] | sort)) and
+            all($site.rooms | to_entries[];
+              (.key | test("^[0-9]{3}$")) and
+              (.value.floor | test("^[0-9]{2}$")) and
+              (.value.repository == ($name + "-room-" + .key)))
+          ' property.json project.json

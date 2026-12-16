@@ -277,7 +277,7 @@ def main():
     # Rebuild from the checked-out source before any writes. Checksums alone
     # cannot authenticate files supplied by the caller.
     if run(["git", "-C", str(ROOT), "status", "--porcelain", "--untracked-files=all",
-            "--", "scripts", "room-template", "rooms", "config", "wiki"]).stdout.strip():
+            "--", "scripts", "room-template", "property-template", "rooms", "config", "wiki"]).stdout.strip():
         raise SystemExit("Provisioning inputs must match the checked-out commit.")
     with tempfile.TemporaryDirectory(prefix="limi-rebuild-") as temp:
         rebuilt = Path(temp)

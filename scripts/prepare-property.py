@@ -236,6 +236,7 @@ def prepare(property_id, rooms_value, output):
     planned.insert(0, (f"{stem}-template", "template", template_files, None, None))
     if property_id != base_id:
         planned.insert(0, (f"limi-hotel-{property_id}", "property", {
+            **source_files(ROOT / "property-template"),
             Path("wiki/hotel.md"): hotel_wiki,
             Path(".github/ISSUE_TEMPLATE/operations.yml"): template / ".github/ISSUE_TEMPLATE/operations.yml",
         }, None, None))
