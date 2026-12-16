@@ -46,16 +46,20 @@
       ]
     },
     "reviewer_agent": {
-      "identity": "internal harness workflow",
-      "scope": "validated towel cases for active stays with a configured floor queue",
-      "tools": ["case.approve"],
-      "policy": "routine-towels-v1"
+      "identity": "internal harness workflow with a configured tool-calling model",
+      "scope": "pending requests for active stays and services configured for the assigned room",
+      "tools": [
+        "dispatch_request",
+        "refer_to_front_desk"
+      ],
+      "routing": "config/request-routing.json"
     },
     "reviewer": {
       "identity": "separate reviewer grant",
       "scope": "property review queue",
       "tools": [
         "case.approve",
+        "case.resolve",
         "work.request_handoff",
         "case.status",
         "work.list",

@@ -30,7 +30,7 @@ def walkthrough:
 
   map(
     if .id == "ops-home" then .name = "Walkthrough" | .icon = "play-circle-outline"
-    elif .id == "ops-start-group" then .name = "Follow one towel request" | .width = 12
+    elif .id == "ops-start-group" then .name = "Follow a hotel request" | .width = 12
     elif .id == "ops-now-group" then .page = "ops-activity" | .order = 3
     elif .id == "guard-stale" then .wires[0] += ["guide-guest-state"]
     elif .id == "success" then
@@ -53,23 +53,20 @@ def walkthrough:
     else . end
   ) + [
     card("guide-guest"; "Guest"; 12; 2),
-    card("guide-review"; "Intake and reviewer agents"; 6; 3),
-    card("guide-housekeeping"; "Housekeeping and delivery"; 6; 4),
+    card("guide-review"; "Intake and review"; 6; 3),
+    card("guide-housekeeping"; "Staff and completion"; 6; 4),
     message("guide-next"; "ops-start-group"; 2; "**{{ msg.payload?.next || 'Choose a room to begin.' }}**\n\n{{ msg.payload?.request || '' }}"),
     (button("start201";"guide-201";"guide-guest";"Check in to 201";1;3)),
     (button("start301";"guide-301";"guide-guest";"Check in to 301";2;3)),
     (button("checkout";"guide-checkout";"guide-guest";"Check out";3;3)),
-    (button("towels";"guide-example";"guide-guest";"Ask for 3 towels";4;3) |
-      .payload = "{\"message\":\"Could we get three clean towels please?\"}" |
-      .payloadType = "json" | .wires = [["guide-intake-gate"]]),
     (copy("ops-agent-form"; "guide-request"; "guide-guest"; 5) |
-      .name = "Write a different request" | .submit = "Send my request" | .wires = [["guide-intake-gate"]]),
+      .name = "Write a request" | .submit = "Send my request" | .wires = [["guide-intake-gate"]]),
     message("guide-intake-feedback"; "guide-review"; 1; "{{ msg.payload || '' }}"),
     message("guide-agent-proof"; "guide-review"; 2; "{{ msg.payload?.proof || '' }}"),
     message("guide-review-proof"; "guide-review"; 3; "{{ msg.payload?.review || '' }}"),
-    message("guide-staff-state"; "guide-housekeeping"; 1; "{{ msg.payload?.delivery || 'Housekeeping receives the job after the reviewer agent dispatches it.' }}"),
-    (button("towels";"guide-claim";"guide-housekeeping";"Claim job";2;6) | .wires = [["guide-claim-gate"]]),
-    (button("towels";"guide-complete";"guide-housekeeping";"Mark delivered";3;6) | .wires = [["guide-complete-gate"]]),
+    message("guide-staff-state"; "guide-housekeeping"; 1; "{{ msg.payload?.delivery || 'A staff job appears when the reviewer dispatches it.' }}"),
+    (button("start201";"guide-claim";"guide-housekeeping";"Claim job";2;6) | .wires = [["guide-claim-gate"]]),
+    (button("start201";"guide-complete";"guide-housekeeping";"Mark complete";3;6) | .wires = [["guide-complete-gate"]]),
     switch("guide-intake-gate"; is_current + " and $v.can.send)"; ["ops-agent-gate"]),
     switch("guide-claim-gate"; is_current + " and $v.can.claim)"; ["guide-claim-call"]),
     switch("guide-complete-gate"; is_current + " and $v.can.complete)"; ["guide-complete-call"]),
@@ -78,60 +75,57 @@ def walkthrough:
     switch("guide-refresh-after-action"; "call in [\"approve\",\"claim\",\"complete\",\"handoff\",\"accept\"]"; ["guest-ready","review-work-read"]),
     enabled("checkin";["guide-201","guide-301"]),
     enabled("checkout";["guide-checkout"]),
-    enabled("send";["guide-example","guide-request"]),
+    enabled("send";["guide-request"]),
     enabled("claim";["guide-claim"]),
     enabled("complete";["guide-complete"]),
     change("guide-feedback-copy"; "Summarize the intake result";
-      [set_value("payload";"msg";"$contains(payload, \"Case submitted\") ? \"The intake agent filed the case.\" : $replace(payload, /[*\\x60]/, \"\")")];
+      [set_value("payload";"msg";"$contains(payload, \"Case submitted\") ? \"Your request was saved.\" : $replace(payload, /[*\\x60]/, \"\")")];
       ["guide-intake-feedback"]),
-    state_capture("guide-guest-state"; "guideGuest"; "{\"stay\":sessionId,\"cases\":payload.cases,\"events\":[payload.events[kind in [\"agent.tool_selected\",\"agent.case_created\",\"review.dispatched\"]]]}"),
+    state_capture("guide-guest-state"; "guideGuest"; "{\"stay\":sessionId,\"cases\":payload.cases,\"events\":[payload.events[kind in [\"review.started\",\"review.dispatched\",\"review.referred\"]]]}"),
     state_capture("guide-work-state"; "guideWork"; "{\"cards\":payload.cards,\"coverage\":payload.coverage}"),
-    state_capture("guide-save-run"; "#:(stay)::guideRun"; "{\"run\":payload.run,\"case\":payload.case,\"quantity\":payload.quantity,\"stay\":sessionId}"),
+    state_capture("guide-save-run"; "#:(stay)::guideRun"; "{\"case\":payload.id,\"stay\":sessionId}"),
     change("guide-view"; "Show one request and its next authorized step"; [
       set_value("payload"; "msg"; "(
         $guest := $flowContext(\"guest\",\"stay\");
         $busy := $guest.stay and $guest.stay = $flowContext(\"guideBusyStay\");
         $guestFeed := $flowContext(\"guideGuest\")[stay = $guest.stay];
-        $latest := $guestFeed.events[kind = \"agent.case_created\"][-1].data;
+        $latest := $guestFeed.cases[-1].id;
         $saved := $flowContext(\"guideRun\",\"stay\")[stay = $guest.stay];
-        $run := $saved ? $saved : {\"run\":$latest.id,\"case\":$latest.case,\"quantity\":$latest.quantity};
+        $id := $saved.case ? $saved.case : $latest;
         $workFeed := $flowContext(\"guideWork\");
-        $case := $guestFeed.cases[id = $run.case][0];
+        $case := $guestFeed.cases[id = $id][0];
         $job := $workFeed.cards[case_id = $case.id][0];
-        $actor := $job.assignee ? $job.assignee : $guest.room = \"201\" ? \"staff\" : \"staff-floor03\";
-        $canCover := function($name) {(
-          $shift := $lookup($workFeed.coverage, $name);
-          $shift.active and $job.floor in $shift.floors
-        )};
-        $staff := $canCover($actor) ? $actor : ($job.assignee ? false : true) and $canCover(\"staff-evening\") ? \"staff-evening\" : null;
+        $staff := $job.assignee ? ($job.assignee in $job.eligible_staff ? $job.assignee : null) : $job.eligible_staff[0];
         $complete := $case.status = \"completed\";
-        $awaitingReview := $case.status = \"received\";
+        $referred := $case.review = \"front_desk\";
+        $awaitingReview := $case.status = \"received\" and $not($referred);
         $claim := $boolean($staff) and $job.status in [\"queued\",\"escalated\"];
-        $deliver := $boolean($staff) and $job.status = \"claimed\" and ($job.handoff_to ? false : true);
-        $selected := $guestFeed.events[kind = \"agent.tool_selected\" and data.id = $run.run][0].data;
-        $review := $guestFeed.events[kind = \"review.dispatched\" and data.case = $case.id][0].data;
+        $finish := $boolean($staff) and $job.status = \"claimed\" and $not($boolean($job.handoff_to));
+        $started := $guestFeed.events[kind = \"review.started\" and data.case = $id][-1].data;
+        $decision := $guestFeed.events[kind = \"review.dispatched\" and data.case = $id][-1].data;
+        $referral := $guestFeed.events[kind = \"review.referred\" and data.case = $id][-1].data;
         $room := $guest.room ? \"Room \" & $guest.room : \"\";
-        $caseLine := $run.case ? $room & \" · \" & $string($run.quantity) & ($run.quantity = 1 ? \" towel\" : \" towels\") : $room;
-        $next := $not($exists($guest.stay)) ? \"Check in to Room 201 or 301 to start.\" :
-          $busy ? \"Intake is running. The model is choosing a tool.\" :
-          $complete ? \"Delivered. Guest status is complete. Check out or send another request.\" :
-          $awaitingReview ? \"The reviewer agent is checking the request. Watch Review for any case left pending.\" :
-          $claim ? \"Housekeeping is up next. Select Claim job.\" :
-          $deliver ? \"Housekeeping has the job. Select Mark delivered to confirm delivery.\" :
-          $job.handoff_to ? \"Waiting for shift handoff. Open Housekeeping from the sidebar to continue.\" :
-          $job.id ? \"Waiting for eligible staff. Open Review from the sidebar to see shift coverage.\" :
-          $run.case ? \"Loading case status…\" :
-          \"Ask for towels. Use the example button or write your own request.\";
-        $delivery := $complete ? \"Delivered to \" & $room & \". The guest now sees Completed.\" :
-          $job.id ? $room & \" · Floor \" & $job.floor & \"\n\n\" &
-            ($job.handoff_to ? \"Shift handoff pending.\" : $job.assignee ? \"Housekeeping has claimed the job.\" : \"Waiting for housekeeping to claim the job.\") &
-            ($staff ? \"\n\nYou are acting as \" & ($staff = \"staff-evening\" ? \"evening housekeeping.\" : \"day housekeeping for Floor \" & $job.floor & \".\") : \"\") : \"\";
+        $next := $not($exists($guest.stay)) ? \"Check in to a room to start.\" :
+          $busy ? \"Saving your request…\" :
+          $complete ? \"Completed. See the guest status, or send another request.\" :
+          $referred ? \"The front desk has the request. Open Review to handle it.\" :
+          $awaitingReview ? \"The reviewer agent is checking the request.\" :
+          $claim ? \"Select Claim job to act as eligible staff.\" :
+          $finish ? \"Select Mark complete when the job is done.\" :
+          $job.handoff_to ? \"Shift handoff is pending. Open the staff page to continue.\" :
+          $job.id ? \"Waiting for eligible staff. Open Review to see shift coverage.\" :
+          $id ? \"Loading case status…\" : \"Write a request for this stay.\";
+        $delivery := $complete ? \"The guest now sees Completed for \" & $room & \".\" :
+          $job.id ? $room & \" · Floor \" & $job.floor & \" · \" & $job.queue & \"\n\n\" &
+            ($job.handoff_to ? \"Shift handoff pending.\" : $job.assignee ? \"Staff have claimed the job.\" : \"Waiting for staff to claim the job.\") &
+            ($staff ? \"\n\nActing as \" & $lookup($workFeed.coverage, $staff).name & \".\" : \"\") : \"\";
         {\"stay\":$guest.stay,\"work\":$job.id,\"staff\":$staff,
-         \"next\":$next,\"request\":$caseLine,\"delivery\":$delivery,
-         \"proof\":$selected ? \"Model \" & $selected.model & \" · Tool case.submit · Quantity \" & $string($selected.quantity) : \"\",
-         \"review\":$review ? \"Reviewer agent dispatched to Floor \" & $review.floor & \" housekeeping · Tool case.approve\" : \"\",
+         \"next\":$next,\"request\":$id ? $room & \" · Case \" & $id : $room,\"delivery\":$delivery,
+         \"proof\":$started.model ? \"Reviewer model \" & $started.model : \"\",
+         \"review\":$decision ? \"Dispatched to \" & $decision.queue & \" · Tool \" & $decision.tool :
+           $referral ? \"Referred to \" & $referral.queue & \" · \" & $replace($referral.reason, \"_\", \" \") : \"\",
          \"can\":{\"checkin\":$not($exists($flowContext(\"stayId\",\"stay\"))) and $not($exists($flowContext(\"starting\"))),\"checkout\":$exists($flowContext(\"stayId\",\"stay\")),
-         \"send\":$exists($guest.stay) and $not($busy) and ($not($exists($run.case)) or $complete),\"claim\":$claim,\"complete\":$deliver}}
+         \"send\":$exists($guest.stay) and $not($busy) and $not($awaitingReview),\"claim\":$claim,\"complete\":$finish}}
       )"),
       {t:"set",p:"guideView",pt:"flow",to:"payload",tot:"msg"},
       {t:"delete",p:"headers",pt:"msg"}, {t:"delete",p:"body",pt:"msg"}, {t:"delete",p:"filename",pt:"msg"}

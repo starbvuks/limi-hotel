@@ -1,3 +1,3 @@
-**Guest asks → intake agent files the case → reviewer agent dispatches → housekeeping delivers.**
+**Send a request → reviewer assigns work or refers to the front desk → follow the status here.**
 
-Play the guest and housekeeping on this page with a demo stay. The [execution journal](/hotel/activity) has the full event history.
+You can play the guest and staff with one demo stay. The [execution journal](/hotel/activity) shows the reviewer tool choice and committed events.

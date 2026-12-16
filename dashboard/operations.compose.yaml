@@ -7,6 +7,7 @@ services:
       PILOT_AUTO_REVIEW: "1"
     volumes:
       - ${PILOT_STATE_DIR:?Use an isolated operations state directory}/property.json:/app/config/property.json:ro
+      - ${PILOT_REQUEST_ROUTING:-./config/request-routing.json}:/app/config/request-routing.json:ro
   room-202:
     profiles: [legacy-room]
   dashboard:

@@ -4,15 +4,15 @@
 flowchart TB
   subgraph UI["Local tester · one browser"]
     G["Guest<br/>check in, request, lamp"]
-    R["Review<br/>approve, dispatch, handoff"]
-    H["Housekeeping<br/>floor and shift work cards"]
+    R["Review<br/>front desk cases, staff handoff"]
+    H["Staff<br/>service, floor and shift work cards"]
     A["Live workflows<br/>reviewer event projection"]
   end
   subgraph C["One Docker host · isolated hotel operations project"]
     N["Node-RED + FlowFuse<br/>loopback port 18795<br/>synthetic role selected per request"]
     P["Hotel harness<br/>identity, model tool validation<br/>workflow rules and shift checks"]
     D[("Harness volume<br/>SQLite hotel.db")]
-    M["Versioned config + wiki<br/>workspace, tools, property, devices"]
+    M["Versioned config + wiki<br/>workspaces, tools, routing, property, devices"]
     subgraph F02["Floor 02"]
       W2["Room 201 worker<br/>room-scoped lease and readback"]
       V2[("201 simulator volume")]
@@ -22,7 +22,7 @@ flowchart TB
       V3[("301 simulator volume")]
     end
   end
-  LLM["Mac host · local Qwen inference<br/>guest text and one tool schema"]
+  LLM["Mac host · local Qwen inference<br/>guest request and available reviewer tools"]
   G & R & H & A <--> N
   N <-->|"typed requests and scoped views"| P
   P <-->|"native tool call proposal · no runtime grants"| LLM
@@ -41,33 +41,38 @@ The harness is the only writer of stay, case, work, and event state. The dashboa
 ```mermaid
 sequenceDiagram
   actor G as Guest
-  participant R as Reviewer policy workflow
+  participant R as Reviewer worker
   actor F as Front desk
   participant API as Hotel harness
   participant Model as Local Qwen
   participant DB as SQLite
-  actor H as Housekeeping
-  G->>API: Free text · stay token + request key
-  API->>DB: Record agent.started
-  API->>Model: Guest text + native towel tool schema
-  Model-->>API: Proposed tool and quantity
-  API->>API: Validate tool, quantity and active stay
-  API->>DB: Create case and case.received atomically
-  API->>DB: Link agent run to case
-  R->>DB: Read pending cases and active stays
-  R->>API: case.approve · routine towel policy
-  API->>DB: Link one work order and record review.dispatched
-  H->>API: work.list · active shift and floor grant
-  API-->>H: Eligible work cards
-  H->>API: work.claim
-  API->>DB: Assign work and store claim event
+  actor H as Staff
+  G->>API: Free text, stay token and request key
+  API->>DB: Commit case, pending review and event
+  API-->>G: Received and case ID
+  R->>DB: Lease review for an active stay
+  R->>Model: Guest text, assigned-room scope and available tools
+  Model-->>R: Dispatch service or refer to front desk
+  R->>DB: Recheck lease, stay and configured service
+  alt Authorized service
+    R->>DB: Commit one work order and dispatch event
+    H->>API: List work for active service, floor and shift grants
+    API-->>H: Eligible work cards
+    H->>API: Claim work
+    API->>DB: Assign work and store claim event
+  else Referral or unavailable model
+    R->>DB: Commit front desk routing and reason
+    F->>API: Reply and resolve, or choose a configured service
+  end
   opt Shift change
     F->>API: Offer handoff to authorized evening worker
     H->>API: Accept as the named recipient
     API->>DB: Transfer owner while preserving deadline
   end
-  H->>API: work.complete
-  API->>DB: Commit completion and case status
+  opt Staff work was dispatched
+    H->>API: Complete work
+    API->>DB: Commit completion and case status
+  end
   G->>API: case.status · authenticated cursor
   API-->>G: Only this stay's case and event view
 ```

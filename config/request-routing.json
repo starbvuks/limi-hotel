@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "review_queue": "front-desk",
+  "services": {
+    "housekeeping": {
+      "description": "Routine cleaning, bedding and guest supplies for the assigned guest room. Staff follow property rules for room entry.",
+      "queues": {"02": "floor-02-housekeeping", "03": "floor-03-housekeeping"},
+      "staff": ["staff", "staff-floor03", "staff-evening"]
+    }
+  }
+}

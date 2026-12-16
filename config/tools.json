@@ -1,12 +1,24 @@
 {
-  "version": 2,
+  "version": 3,
   "context_version": 1,
-  "router": "deterministic typed pilot",
+  "router": "typed hotel harness",
   "tools": {
     "case.submit": {
       "method": "POST",
       "path": "/v1/requests",
       "fields": {
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        }
+      },
+      "legacy_fields": {
         "kind": {
           "enum": [
             "towels"
@@ -71,7 +83,13 @@
     },
     "case.approve": {
       "method": "POST",
-      "path": "/v1/cases/{id}/approve"
+      "path": "/v1/cases/{id}/approve",
+      "fields": {
+        "service": {
+          "type": "string",
+          "source": "request-routing.services for a referred request's room"
+        }
+      }
     },
     "room.lease": {
       "method": "POST",
@@ -110,6 +128,17 @@
     "work.accept_handoff": {
       "method": "POST",
       "path": "/v1/work/{id}/accept"
+    },
+    "case.resolve": {
+      "method": "POST",
+      "path": "/v1/cases/{id}/resolve",
+      "fields": {
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      }
     }
   },
   "instrumentation": [

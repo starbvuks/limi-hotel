@@ -6,8 +6,9 @@ include "walkthrough";
 (.[] | select(.id == "work-open")) as $table |
 (.[] | select(.id == "guest-display")) as $change |
 (.[] | select(.id == "review-work-read")) as $reader |
-(.[] | select(.id == "towels-call")) as $towels |
+(.[] | select(.id == "towels-call")) as $request_call |
 (.[] | select(.id == "towels-if")) as $guest_gate |
+(.[] | select(.id == "approve-call")) as $approve |
 
 def page($id; $name; $path; $icon; $order):
   $page + {id: $id, name: $name, path: $path, icon: $icon, order: $order};
@@ -36,16 +37,20 @@ def read($id; $path; $auth):
 def workflow_stages: {
   "agent.started": ["Choosing a tool", "Guest intake · model", "Guest intake"],
   "agent.tool_selected": ["Tool and arguments validated", "Harness · tool validation", "Guest intake"],
-  "agent.case_created": ["Awaiting review", "Guest intake · case submitted", "Towel request"],
+  "agent.case_created": ["Awaiting review", "Guest intake · case submitted", "Hotel request"],
   "agent.no_action": ["No case created", "Harness · intake ended", "Guest intake"],
-  "case.received": ["Awaiting review", "Guest · button", "Towel request"],
-  "work.queued": ["Waiting for staff", "Reviewer · Dispatch", "Towel request"],
-  "review.dispatched": ["Waiting for staff", "Reviewer agent · Auto-dispatch", "Towel request"],
-  "work.claimed": ["Claimed by staff", "Housekeeping · Claim", "Towel request"],
-  "work.handoff_requested": ["Waiting for shift handoff", "Reviewer · Offer handoff", "Towel request"],
-  "work.handoff_accepted": ["Accepted by next shift", "Housekeeping · Accept", "Towel request"],
-  "work.escalated": ["Overdue · escalated to review", "Harness · deadline check", "Towel request"],
-  "work.completed": ["Completed by staff", "Housekeeping · Complete", "Towel request"],
+  "case.cancelled": ["Cancelled", "Harness · Stay ended", "Hotel request"],
+  "case.received": ["Awaiting review", "Guest · Request submitted", "Hotel request"],
+  "work.queued": ["Waiting for staff", "Harness · Work queued", "Hotel request"],
+  "review.started": ["Reviewing", "Reviewer agent · Model", "Hotel request"],
+  "review.referred": ["With front desk", "Reviewer agent · Refer", "Hotel request"],
+  "review.resolved": ["Completed by front desk", "Front desk · Resolve", "Hotel request"],
+  "review.dispatched": ["Waiting for staff", "Reviewer agent · Auto-dispatch", "Hotel request"],
+  "work.claimed": ["Claimed by staff", "Staff · Claim", "Hotel request"],
+  "work.handoff_requested": ["Waiting for shift handoff", "Reviewer · Offer handoff", "Hotel request"],
+  "work.handoff_accepted": ["Accepted by next shift", "Staff · Accept", "Hotel request"],
+  "work.escalated": ["Overdue · escalated to review", "Harness · deadline check", "Hotel request"],
+  "work.completed": ["Completed by staff", "Staff · Complete", "Hotel request"],
   "action.queued": ["Waiting for room worker", "Guest · lamp control", "Room action"],
   "action.capability_missing": ["Capability unavailable", "Harness · capability check", "Room action"],
   "action.completed": ["Readback verified", "Room worker · simulator", "Room action"],
@@ -53,20 +58,35 @@ def workflow_stages: {
 };
 
 map(
-  select(.id != "start202") |
+  select(.id != "start202" and .id != "towels") |
   if .id == "desk" then .name = "LIMI Hotel Operations" | .navigationStyle = "fixed"
   elif .id == "theme" then
     .colors = {surface: "#ffffff", primary: "#195456", bgPage: "#edf3f5", groupBg: "#ffffff", groupOutline: "#c9d7df"}
-  elif .id == "guest-page" or .id == "review-page" or .id == "staff-page" then .order += 1
+  elif .id == "staff-page" then .name = "Staff" | .order += 1
+  elif .id == "guest-page" or .id == "review-page" then .order += 1
   elif .id == "handoffs" then .order = 3
   elif .id == "active-work" then .order = 4
   elif .id == "claims" or .id == "staff-incoming" then .width = 6
+  elif .id == "session-buttons" then .wires |= map(map(select(. != "towels")))
   elif .id == "services" or .id == "progress" then .order += 1
   elif .id == "save-guest" or .id == "clear-stay" or .id == "expired" then .wires[0] += ["ops-agent-reset"]
   elif .id == "guest-ready" then .wires[0] += ["ops-context-read"]
   elif .id == "empty-guest" then .wires[0] += ["ops-context-table"]
-  elif .id == "guest-history" then .columns += [{key: "id", title: "Case ID", type: "text", keyType: "key", align: "start", width: ""}]
-  elif .id == "guest-display" then .rules[0].to |= sub("\"quantity\":"; "\"id\":id,\"quantity\":")
+  elif .id == "guest-history" then
+    .columns = (table(""; ""; [["request","Request"],["phase","Status"],["response","Front desk reply"],["id","Case ID"]]).columns)
+  elif .id == "guest-display" then .rules[0].to =
+    "[payload.cases.{\"id\":id,\"request\":request ? request : \"Earlier request\",\"response\":response,\"phase\":status = \"completed\" ? \"Completed\" : status = \"cancelled\" ? \"Cancelled\" : review = \"front_desk\" ? \"With front desk\" : delivery = \"handoff_pending\" ? \"Shift handoff in progress\" : delivery = \"claimed\" ? \"Staff claimed\" : delivery = \"escalated\" ? \"Overdue · with front desk\" : status = \"in_progress\" ? \"Sent to staff\" : \"Received · awaiting review\"}]"
+  elif .id == "review-table" then
+    .name = "Front desk cases" | .label = "Front desk cases" | .wires = [[]] |
+    .columns = (table(""; ""; [["id","Case ID"],["room","Room"],["request","Request"],["reason","Reason"],["queue","Queue"],["services","Dispatch options"]]).columns)
+  elif .id == "review-public" then .rules[0].to =
+    "[payload.cases[review = \"front_desk\"].{\"id\":id,\"room\":room,\"request\":request,\"reason\":$replace(reason, \"_\", \" \"),\"queue\":queue,\"services\":$join(available_services, \", \")}]"
+  elif .id == "reviews" then .name = "Front desk"
+  elif .id == "work-open" or .id == "staff-open" or .id == "staff-claimed" or .id == "staff-accept" then
+    (.columns[] | select(.key == "quantity")) |= (.key = "request" | .title = "Request") |
+    .columns += (table(""; ""; [["queue","Queue"]]).columns)
+  elif .id == "work-open-public" or .id == "staff-open-public" or .id == "staff-claimed-public" or .id == "staff-accept-public" then
+    .rules[0].to |= sub("\"quantity\":quantity"; "\"request\":request ? request : \"Earlier request\",\"queue\":queue")
   elif .id == "refresh" then .wires[0] += ["ops-health-read"]
   elif .id == "http-result" or .id == "report-error" then .wires[-1] += ["ops-health-guard", "ops-agent-error"]
   elif .id == "review-read" then
@@ -106,7 +126,7 @@ map(
   group("ops-wiki-room-group"; "Room wiki"; "ops-workspaces"; 6; 4),
   group("ops-storage-group"; "Storage, recovery and release"; "ops-data"; 12; 1),
   group("ops-build-group"; "Pilot scope and remaining work"; "ops-build"; 12; 1),
-  group("ops-agent-group"; "Guest intake agent"; "guest-page"; 12; 2),
+  group("ops-agent-group"; "Send a request"; "guest-page"; 12; 2),
   markdown("ops-start"; "ops-start-group"; $overview),
   markdown("ops-system-doc"; "ops-systems-group"; $architecture),
   markdown("ops-workspace-doc"; "ops-roles-group"; $workspaces),
@@ -114,26 +134,26 @@ map(
   markdown("ops-build-doc"; "ops-build-group"; $build),
   (markdown("ops-health"; "ops-now-group"; "### {{ msg.payload || 'Connecting to the harness…' }}") | .order = 1),
   (markdown("ops-cases"; "ops-now-group"; "- **{{ msg.payload?.review ?? '—' }}** awaiting review\n- **{{ msg.payload?.progress ?? '—' }}** in progress\n- **{{ msg.payload?.complete ?? '—' }}** completed") | .order = 2),
-  markdown("ops-tracker-help"; "ops-tracker-group"; "The free-text form in [Guest](/hotel/guest) runs the intake model. The reviewer agent checks the case and dispatches routine towel requests to the room's housekeeping queue. A room worker executes lamp commands. Copy a workflow ID below into the execution journal search."),
+  markdown("ops-tracker-help"; "ops-tracker-group"; "The [Guest](/hotel/guest) form files a case. The model-backed reviewer dispatches to a configured queue or refers it to the front desk. A room worker executes lamp commands. Search a workflow ID in the execution journal."),
   (table("ops-tracker"; "ops-tracker-group"; [["room","Room"],["kind","Workflow"],["stage","Latest recorded step"],["actor","Triggered by"],["root","Workflow ID"]]) | .order = 2 | .maxrows = 5),
-  markdown("ops-events-help"; "ops-events-group"; "The latest 40 committed events, newest first. Search a case ID to see the intake model, validated tool and arguments, and subsequent staff work. Search a run ID when no case was created, or an action ID for lamp readback. A `tool.trace` row records harness tool handling."),
+  markdown("ops-events-help"; "ops-events-group"; "The latest 40 committed events, newest first. Search a case ID to see model review, its tool decision and any staff work. Search an action ID for lamp readback. A `tool.trace` row records harness tool handling."),
   (table("ops-events"; "ops-events-group"; [["seq","Seq"],["time","UTC"],["room","Room"],["event","Event"],["actor","Triggered by"],["operation","Operation ID"],["related","Related case ID"],["evidence","Evidence"]]) | .order = 2),
   (markdown("ops-context-help"; "ops-context-group"; "Check in on Guest to see the harness’s current area, allowed tools and read-only sensor values for that stay. Checking out clears the view.") | .order = 1),
   (table("ops-context-table"; "ops-context-group"; [["kind","Type"],["name","Contract"],["value","Value or result"],["quality","Freshness"]]) | .order = 2),
   markdown("ops-hotel-wiki"; "ops-wiki-hotel-group"; "{{ msg.payload || 'Loading the hotel wiki from the harness…' }}"),
   markdown("ops-room-wiki"; "ops-wiki-room-group"; "{{ msg.payload || 'Loading the room wiki from the harness…' }}"),
-  markdown("ops-agent-help"; "ops-agent-group"; "Ask for towels in your own room, for example **Could we get three clean towels?** Use demo text. See the tool choice and result in [Live workflows](/hotel/activity)."),
+  markdown("ops-agent-help"; "ops-agent-group"; "Enter a request for your stay. Follow it under **Your requests** or [Live workflows](/hotel/activity). Use synthetic guest details in this pilot."),
   {id: "ops-agent-form", type: "ui-form", z: "hotel", name: "Free-text intake", group: "ops-agent-group",
    order: 2, width: 0, height: 0, label: "", options: [{label: "Your request", key: "message", type: "text", required: true}],
-   formValue: {message: ""}, submit: "Send to intake", cancel: "Clear", resetOnSubmit: true, passthru: false,
+   formValue: {message: ""}, submit: "Send request", cancel: "Clear", resetOnSubmit: true, passthru: false,
    topic: "", topicType: "str", dropdownOptions: [], x: 160, y: 1310, wires: [["ops-agent-gate"]]},
   (markdown("ops-agent-feedback"; "ops-agent-group"; "{{ msg.payload || '' }}") | .order = 3),
   ($guest_gate + {id: "ops-agent-gate", name: "Require an active guest stay for intake",
     x: 390, y: 1310, rules: [{t: "true"}, {t: "else"}], outputs: 2, wires: [["ops-agent-call"], ["ops-agent-no-stay"]]}),
-  ($towels + {id: "ops-agent-call", name: "Run the intake model through the harness", x: 680, y: 1310,
+  ($request_call + {id: "ops-agent-call", name: "Create a durable guest case", x: 680, y: 1310,
     wires: [["authorize", "ops-agent-wait"]]} |
     (.rules[] | select(.p == "call")).to = "ops-agent-intake" |
-    (.rules[] | select(.p == "url")) |= (.to = "http://harness:8777/v1/agent/intake" | .tot = "str") |
+    (.rules[] | select(.p == "url")) |= (.to = "http://harness:8777/v1/requests" | .tot = "str") |
     (.rules[] | select(.p == "body")).to = "{\"message\":payload.message,\"key\":_msgid}" |
     .rules += [{t: "set", p: "sessionId", pt: "msg", to: "$flowContext(\"guest\",\"stay\").stay", tot: "jsonata"},
       {t: "set", p: "requestTimeout", pt: "msg", to: "16000", tot: "num"}]),
@@ -145,15 +165,33 @@ map(
     property: "call = \"ops-agent-intake\" and $exists(sessionId) and sessionId = $flowContext(\"guest\",\"stay\").stay",
     propertyType: "jsonata", rules: [{t: "true"}], checkall: "false", outputs: 1, x: 405, y: 1390,
     wires: [["ops-agent-transport"]]},
-  output("ops-agent-no-stay"; "Explain that a stay is required"; "\"Check in to Room 201 or 301 before sending a request.\""; "ops-agent-feedback"),
+  output("ops-agent-no-stay"; "Explain that a stay is required"; "\"Check in before sending a request.\""; "ops-agent-feedback"),
   output("ops-agent-reset"; "Clear intake feedback when the stay changes"; "\"\""; "ops-agent-feedback"),
-  output("ops-agent-wait"; "Show that the intake model is working"; "\"Intake is choosing a tool…\""; "ops-agent-feedback"),
+  output("ops-agent-wait"; "Show that intake is saving the request"; "\"Submitting your request…\""; "ops-agent-feedback"),
   output("ops-agent-transport"; "Show intake availability safely";
-    "payload.error = \"agent_busy\" ? \"Intake is already working on a request. Wait and try again if needed.\" : payload.error = \"message_required\" ? \"Enter a request of up to 500 characters.\" : \"Intake could not confirm the result. Check **Your requests** before trying again.\"";
+    "payload.error = \"message_required\" ? \"Enter a request of up to 500 characters.\" : \"Intake could not confirm the result. Check **Your requests** before trying again.\"";
     "ops-agent-feedback"),
-  (output("ops-agent-result"; "Show the committed result of model intake";
-    "payload.case ? \"Case submitted · \" & $string(payload.quantity) & (payload.quantity = 1 ? \" towel\" : \" towels\") & \" · Case ` \" & payload.case & \" `\" : payload.outcome = \"running\" ? \"Intake is still running. Check Live workflows. Run `\" & payload.run & \"`\" : (payload.outcome = \"model_unavailable\" ? \"The intake model is unavailable. No case was created.\" : payload.outcome = \"no_supported_tool\" ? \"No case was created. This intake handles towel requests for your current room.\" : \"No case was created. See Live workflows for the recorded outcome.\") & \" Run `\" & payload.run & \"`\"";
-    "ops-agent-feedback")),
+  output("ops-agent-result"; "Show the committed case";
+    "payload.id ? \"Case submitted for review · \" & payload.id : \"Check Your requests to confirm submission.\"";
+    "ops-agent-feedback"),
+  {id: "ops-front-desk-form", type: "ui-form", z: "hotel", name: "Resolve or dispatch a referred case", group: "reviews",
+   order: 2, width: 0, height: 0, label: "", options: [
+     {label: "Case ID", key: "id", type: "text", required: true},
+     {label: "Service ID to dispatch", key: "service", type: "text", required: false},
+     {label: "Guest reply to resolve", key: "message", type: "text", required: false}],
+   formValue: {id: "", service: "", message: ""}, submit: "Save", cancel: "Clear", resetOnSubmit: false, passthru: false,
+   topic: "", topicType: "str", dropdownOptions: [], x: 160, y: 1400, wires: [["ops-front-desk-gate"]]},
+  ($guest_gate + {id: "ops-front-desk-gate", name: "Require exactly one front desk action", x: 390, y: 1400,
+    property: "(($length($trim(payload.service ? payload.service : \"\")) > 0) != ($length($trim(payload.message ? payload.message : \"\")) > 0))",
+    rules: [{t: "true"}, {t: "else"}], outputs: 2, wires: [["ops-front-desk-call"], ["ops-front-desk-invalid"]]}),
+  ($approve + {id: "ops-front-desk-call", name: "Dispatch or resolve with reviewer grant", x: 650, y: 1400} |
+    (.rules[] | select(.p == "call")).to = "approve" |
+    (.rules[] | select(.p == "url")).to =
+      "\"http://harness:8777/v1/cases/\" & $encodeUrlComponent($trim(payload.id)) & ($trim(payload.service ? payload.service : \"\" ) ? \"/approve\" : \"/resolve\")" |
+    (.rules[] | select(.p == "body")).to = "{\"service\":$trim(payload.service ? payload.service : \"\" ),\"message\":$trim(payload.message ? payload.message : \"\" )}"),
+  output("ops-front-desk-invalid"; "Explain how to handle a referred case";
+    "\"Enter a service ID to dispatch, or write a guest reply to resolve.\""; "ops-front-desk-feedback"),
+  (markdown("ops-front-desk-feedback"; "reviews"; "{{ msg.payload || '' }}") | .order = 3),
   (read("ops-context-read"; "/v1/context"; "guest") |
     .rules += [{t: "set", p: "sessionId", pt: "msg", to: "$flowContext(\"guest\",\"stay\").stay", tot: "jsonata"}]),
   read("ops-health-read"; "/health"; "public"),
@@ -179,7 +217,7 @@ map(
     "{\"review\":$count(payload.cases[status = \"received\"]),\"progress\":$count(payload.cases[status = \"in_progress\"]),\"complete\":$count(payload.cases[status = \"completed\"])}";
     "ops-cases"),
   (output("ops-events-cursor"; "Advance the event cursor and retain recent rows";
-    "($old := $flowContext(\"opsCursor\") ? $flowContext(\"opsCursor\") : 0; $prior := $flowContext(\"opsEvents\") ? $flowContext(\"opsEvents\") : []; $new := [payload.events[seq > $old].{\"seq\":seq,\"time\":$fromMillis($floor(at * 1000), \"[H01]:[m01]:[s01]\"),\"room\":room ? room : \"Property\",\"event\":kind,\"operation\":data.id ? data.id : data.operation,\"related\":data.case,\"evidence\":kind = \"agent.tool_selected\" ? data.tool & \" · quantity \" & $string(data.quantity) & \" · \" & data.model : kind = \"agent.started\" ? data.model : kind = \"review.dispatched\" ? data.tool & \" · \" & data.queue & \" · \" & data.policy : data.outcome ? data.outcome & (data.tool ? \" · \" & data.tool : \"\") : $exists(data.verified) ? (data.verified ? \"Verified · \" : \"Unconfirmed · \") & $string(data.observed) : data.phase ? data.phase : data.reason}]; $all := $append($prior, $new); [$all[[$max([0, $count($all) - 40])..($count($all) - 1)]]])";
+    "($old := $flowContext(\"opsCursor\") ? $flowContext(\"opsCursor\") : 0; $prior := $flowContext(\"opsEvents\") ? $flowContext(\"opsEvents\") : []; $new := [payload.events[seq > $old].{\"seq\":seq,\"time\":$fromMillis($floor(at * 1000), \"[H01]:[m01]:[s01]\"),\"room\":room ? room : \"Property\",\"event\":kind,\"operation\":data.id ? data.id : data.operation,\"related\":data.case,\"evidence\":kind = \"agent.tool_selected\" ? data.tool & \" · quantity \" & $string(data.quantity) & \" · \" & data.model : kind in [\"agent.started\", \"review.started\"] ? data.model : kind = \"review.dispatched\" ? data.tool & \" · \" & data.queue : kind = \"review.referred\" ? data.queue & \" · \" & data.reason : data.outcome ? data.outcome & (data.tool ? \" · \" & data.tool : \"\") : $exists(data.verified) ? (data.verified ? \"Verified · \" : \"Unconfirmed · \") & $string(data.observed) : data.phase ? data.phase : data.reason}]; $all := $append($prior, $new); [$all[[$max([0, $count($all) - 40])..($count($all) - 1)]]])";
     "ops-label-events") |
     .rules = ([{t: "set", p: "receivedCursor", pt: "msg", to: "payload.cursor", tot: "msg"}] + .rules + [
       {t: "set", p: "opsEvents", pt: "flow", to: "payload", tot: "msg"},
