@@ -1,0 +1,18 @@
+# Local browser ceremony on a trustworthy localhost origin. TLS remains on the internal API.
+services:
+  harness:
+    environment:
+      HOTEL_NAMED_IDENTITY: "1"
+      HOTEL_ORIGIN: http://localhost:${HOTEL_SECURE_DASHBOARD_PORT}
+  demo-session:
+    profiles: [legacy-shared-accounts]
+  dashboard:
+    environment:
+      HOTEL_SECURE_DASHBOARD_PORT: ${HOTEL_SECURE_DASHBOARD_PORT}
+    volumes: !override
+      - ${PILOT_STATE_DIR}/pki/ingress/ca.pem:/run/demo-ca.pem:ro
+      - ${PILOT_STATE_DIR}/flows.json:/opt/hotel-dashboard/flows.json:ro
+      - ${PILOT_STATE_DIR}/dashboard-data:/data
+    depends_on: !override
+      ingress:
+        condition: service_started

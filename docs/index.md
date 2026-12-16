@@ -8,6 +8,7 @@ The lab uses synthetic stays, staff accounts and devices. Open loopback views on
 
 | View | What to try |
 | --- | --- |
+| [Named identity desk](http://localhost:18861/hotel/guest) | Register two guests against one stay, give staff scoped passkey access, and test checkout and revocation. [Walkthrough](named-identity.md) |
 | [Hotel A](http://127.0.0.1:18821/hotel/guest) · [Hotel B](http://127.0.0.1:18822/hotel/guest) | Start both [secure London stations](london-demo.md) and trace cases through automatic review into the [shared kitchen](http://127.0.0.1:18823/hotel/kitchen). |
 | [Guest](http://127.0.0.1:18782/hotel/guest) · [Review](http://127.0.0.1:18782/hotel/review) · [Housekeeping](http://127.0.0.1:18782/hotel/housekeeping) | Request towels, dispatch, claim, complete and verify the Room 201 lamp through the room gateway. [First-property walkthrough](first-property.md) |
 | [Two-floor Guest](http://127.0.0.1:18780/hotel/guest) · [Review](http://127.0.0.1:18780/hotel/review) · [Housekeeping](http://127.0.0.1:18780/hotel/housekeeping) | Try floor-scoped staff assignment, shift handoff and room worker recovery. [Shift rehearsal](shift-rehearsal.md) |

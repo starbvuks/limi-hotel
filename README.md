@@ -21,6 +21,10 @@ Open the guest views for [Hotel A](http://127.0.0.1:18821/hotel/guest) and [Hote
 
 Run `bash scripts/london-kitchen.sh stop`, then run `HOTEL_SECURE_STATION=a bash scripts/secure-desk.sh stop` and repeat with `b` to stop both stations and keep the rehearsal history. The stock FlowFuse dashboard is local and uses synthetic stays and test staff identities. The device profile is separate.
 
+## Named staff and guest registration
+
+Run `bash scripts/identity-desk.sh up` and use the [named identity walkthrough](docs/named-identity.md) to bootstrap the front desk, register guests and staff with passkeys, and test the request and checkout flow.
+
 ## Two-floor shift rehearsal
 
 Start the isolated rehearsal with `bash scripts/shifts.sh up`. Open the [Guest dashboard](http://127.0.0.1:18780/hotel/guest) and follow the [self-test and founder walkthrough](docs/shift-rehearsal.md). Run `bash scripts/shifts.sh demo` for the full two-room API and outage replay when the browser rehearsal is idle. The rehearsal has its own Compose project, volumes, grants and loopback ports.

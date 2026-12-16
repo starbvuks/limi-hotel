@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export HOTEL_SECURE_STATION=a
+export HOTEL_NAMED_IDENTITY=1
+export HOTEL_DESK_PROJECT=limi-hotel-identity-rehearsal
+export PILOT_STATE_DIR="$PWD/.pilot/$HOTEL_DESK_PROJECT"
+export HOTEL_SECURE_DASHBOARD_PORT=18861
+export PILOT_PORT=18862
+export HOTEL_DESK_INGRESS_ALIAS=desk-ingress-identity
+export HOTEL_DESK_INGRESS_SUBNET=10.247.227.0/28
+export HOTEL_DESK_API_SUBNET=10.247.227.16/28
+export HOTEL_DESK_AUDIT_SUBNET=10.247.227.32/28
+export HOTEL_DESK_DB_SUBNET=10.247.227.48/28
+export HOTEL_DESK_AUDIT_DB_SUBNET=10.247.227.64/28
+export HOTEL_REVIEW_SUBNET=10.247.227.80/28
+export HOTEL_REVIEW_EGRESS_SUBNET=10.247.227.96/28
+exec bash scripts/secure-desk.sh "$@"

@@ -25,6 +25,10 @@ if SECURE:
 
 ROOT = Path(__file__).resolve().parent
 PROPERTY = json.loads(Path(os.getenv("PILOT_PROPERTY_FILE", ROOT / "config/property.json")).read_text())
+NAMED_IDENTITY = SECURE and os.getenv("HOTEL_NAMED_IDENTITY") == "1"
+if NAMED_IDENTITY:
+    from security import registration
+
 STAFF = {"operator": "operator", "reviewer": "reviewer", **dict.fromkeys(PROPERTY["staff"], "staff")}
 TOOLS = json.loads((ROOT / "config/tools.json").read_text())
 DEVICE_SENSORS = json.loads((ROOT / "config/commissioning-devices.json").read_text())["sensors"]
@@ -132,6 +136,10 @@ def authenticate(db, header, peer=None):
         return peer, "gateway" if peer == "device-gateway" else "room", "201", None
     token = header.removeprefix("Bearer ") if header.startswith("Bearer ") else ""
     need(0 < len(token) <= 128, 401, "grant_required")
+    if NAMED_IDENTITY:
+        person = registration.resolve(db, token)
+        need(person is not None, 401, "grant_invalid_or_expired")
+        return person["id"], person["role"], person["room"], person["stay"]
     if SECURE:
         actor = staff_identity.resolve(db, token)
         if actor in STAFF:
@@ -226,12 +234,19 @@ def on_shift(entry, minute):
 def roster(db):
     phase = one(db, "SELECT phase FROM property_clock WHERE id=1")["phase"]
     minute = PROPERTY["rehearsal_clock"][phase]
+    staff = PROPERTY["staff"]
+    if NAMED_IDENTITY:
+        people = db.execute("""SELECT id,display_name,profile FROM hotel_people
+            WHERE role='staff' AND credential IS NOT NULL AND revoked_at IS NULL""")
+        staff = {person["id"]: {**staff[person["profile"]], "profile": person["profile"],
+                                "name": person["display_name"]}
+                 for person in people if person["profile"] in PROPERTY["staff"]}
     return {
         "phase": phase,
         "clock": f"{minute // 60:02d}:{minute % 60:02d}",
         "staff": {
             actor: {**entry, "active": on_shift(entry, minute)}
-            for actor, entry in PROPERTY["staff"].items()
+            for actor, entry in staff.items()
         },
     }
 
@@ -404,7 +419,7 @@ def work_cards(db, actor, role):
         floor = PROPERTY["rooms"][card["room"]]["floor"]
         card.update(floor=floor, queue=card["queue"] or PROPERTY["floors"][floor]["housekeeping_queue"])
         eligible = [name for name, entry in shifts["staff"].items()
-                    if entry["active"] and floor in entry["floors"] and name in service_staff(card["service"])]
+                    if entry["active"] and floor in entry["floors"] and entry.get("profile", name) in service_staff(card["service"])]
         if role == "reviewer":
             card["eligible_staff"] = eligible
             card["actions"] = ["handoff"] if card["status"] == "claimed" else []
@@ -450,8 +465,9 @@ def change_work(db, actor, role, work, action, body):
         target = body.get("target")
         need(isinstance(target, str) and target in PROPERTY["staff"], 400, "staff_target_unknown")
         return handoff(db, task, target, floor)
-    staff_scope(roster(db), actor, floor)
-    need(actor in service_staff(task["service"]), 403, "service_scope_denied")
+    shifts = roster(db)
+    staff_scope(shifts, actor, floor)
+    need(shifts["staff"][actor].get("profile", actor) in service_staff(task["service"]), 403, "service_scope_denied")
     status = task["status"]
     if action == "claim":
         if task["assignee"] == actor and status == "claimed":
@@ -482,6 +498,8 @@ def change_work(db, actor, role, work, action, body):
 
 def end_stay(db, stay, room, reason):
     db.execute("UPDATE stays SET active=0,invite=NULL,session=NULL WHERE id=%s", (stay,))
+    if NAMED_IDENTITY:
+        registration.close_stay(db, stay)
     db.execute("""UPDATE actions SET status='cancelled', lease=NULL
                   WHERE stay=%s AND status IN ('queued','leased')""", (stay,))
     open_requests = db.execute("""SELECT c.id,w.id AS work FROM cases c
@@ -524,19 +542,25 @@ def status_cursor(query):
         raise Problem(400, "invalid_cursor") from exc
 
 
-def status(db, role, stay, query):
+def status(db, role, stay, query, person=None):
     after = status_cursor(query)
     if role == "guest":
-        rows = db.execute("""SELECT seq,kind,data,at FROM events WHERE stay=%s AND seq>%s
-                             AND kind NOT LIKE 'tool.%%' ORDER BY seq LIMIT 100""", (stay, after))
-        cases = db.execute("""SELECT c.id,c.quantity,c.status,r.message AS request,r.state AS review,
+        # The legacy event feed contains stay-wide updates.
+        rows = [] if person else db.execute("""SELECT seq,kind,data,at FROM events WHERE stay=%s AND seq>%s
+            AND kind NOT LIKE 'tool.%%' ORDER BY seq LIMIT 100""", (stay, after))
+        sql = """SELECT c.id,c.quantity,c.status,r.message AS request,r.state AS review,
             r.queue AS review_queue,r.reason AS review_reason,t.details AS reviewer_trace,a.message AS response,
             CASE WHEN h.work_id IS NOT NULL THEN 'handoff_pending' ELSE w.status END AS delivery
             FROM cases c LEFT JOIN work w ON w.case_id=c.id
             LEFT JOIN request_reviews r ON r.case_id=c.id
             LEFT JOIN review_trace t ON t.case_id=c.id
             LEFT JOIN case_responses a ON a.case_id=c.id
-            LEFT JOIN handoffs h ON h.work_id=w.id WHERE c.stay=%s ORDER BY c.created""", (stay,))
+            LEFT JOIN handoffs h ON h.work_id=w.id WHERE c.stay=%s"""
+        params = (stay,)
+        if person:
+            sql += " AND EXISTS (SELECT 1 FROM hotel_case_owners o WHERE o.case_id=c.id AND o.person=%s)"
+            params += (person,)
+        cases = db.execute(sql + " ORDER BY c.created", params)
     else:
         rows = db.execute("SELECT seq,kind,data,at,room FROM events WHERE seq>%s ORDER BY seq LIMIT 100", (after,))
         cases = [{**dict(row), "available_services": list(services_for(row["room"]))}
@@ -590,6 +614,61 @@ def room_observations(db, room, names):
         sensors[name] = sensor
     return sensors
 
+def manage_identity(db, method, path, body, header, role):
+    operation = path.removeprefix("/v1/identity/")
+    token = header.removeprefix("Bearer ")
+    if method == "GET" and operation == "me":
+        person = registration.resolve(db, token)
+        return {**registration.subject(person, person["stay"], person["room"]), "expires": person["expires"]}
+    if method == "POST" and operation == "logout":
+        db.execute("DELETE FROM hotel_identity_sessions WHERE hash=%s", (digest(token),))
+        return {"signed_out": True}
+    scope(role, "operator")
+    if method == "GET" and operation == "desk":
+        stays = db.execute("""SELECT s.id,s.room,
+            (SELECT count(*) FROM hotel_stay_members m WHERE m.stay=s.id) AS occupants
+            FROM stays s WHERE s.active=1 AND s.expires>%s ORDER BY s.room""", (time(),)).fetchall()
+        return {"rooms": list(PROPERTY["rooms"]), "stays": stays,
+                "staff_profiles": [{"id": key, "name": value["name"]} for key, value in PROPERTY["staff"].items()],
+                "staff": db.execute("""SELECT username,display_name,profile,credential IS NOT NULL AS registered
+                    FROM hotel_people WHERE role='staff' AND revoked_at IS NULL ORDER BY username""").fetchall()}
+    need(method == "POST", 404, "endpoint_not_found")
+    try:
+        if operation == "staff/invite":
+            profile = body.get("profile")
+            need(isinstance(profile, str) and profile in PROPERTY["staff"], 400, "staff_profile_unknown")
+            return registration.invite(db, body, "staff", profile=profile)
+        if operation == "staff/revoke":
+            staff = registration.revoke_staff(db, body)
+            tasks = db.execute("""SELECT w.id,c.id AS case_id,c.stay,c.room FROM work w
+                JOIN cases c ON c.id=w.case_id WHERE w.assignee=%s AND w.status='claimed'""", (staff,)).fetchall()
+            for task in tasks:
+                db.execute("UPDATE work SET assignee=NULL,status='queued' WHERE id=%s", (task["id"],))
+                db.execute("DELETE FROM handoffs WHERE work_id=%s", (task["id"],))
+                mark(db, "work.requeued", {"id": task["id"], "case": task["case_id"], "reason": "staff_revoked"},
+                     task["stay"], task["room"])
+            mark(db, "identity.staff_revoked", {"principal": staff})
+            return {"revoked": True}
+        if operation == "guest/invite":
+            room = body.get("room")
+            need(isinstance(room, str) and room in PROPERTY["rooms"], 400, "room_unknown")
+            stay = db.execute("SELECT id FROM stays WHERE room=%s AND active=1 AND expires>%s",
+                              (room, time())).fetchone()
+            if body.get("stay"):
+                need(stay and body["stay"] == stay["id"], 409, "active_stay_changed")
+                stay_id = stay["id"]
+            else:
+                need(not stay, 409, "select_existing_stay")
+                stay_id = new_id()
+                db.execute("""INSERT INTO stays (id,room,expires,active)
+                    VALUES(%s,%s,%s,1)""", (stay_id, room, time() + 8 * 3600))
+                mark(db, "stay.opened", {}, stay_id, room)
+            return {**registration.invite(db, body, "guest", stay=stay_id), "stay": stay_id, "room": room}
+    except staff_identity.IdentityError as exc:
+        raise Problem(exc.status, exc.reason) from exc
+    raise Problem(404, "endpoint_not_found")
+
+
 def dispatch(db, method, path, query, body, header, peer=None, audit_actor=None):
     if method == "GET" and path == "/health":
         return {"ok": db.execute("SELECT 1 AS ready").fetchone()["ready"] == 1}
@@ -626,6 +705,7 @@ def dispatch(db, method, path, query, body, header, peer=None, audit_actor=None)
         audit_actor["operation"] = "review.finish"
         return {"ok": True}
     if method == "POST" and path == "/v1/join":
+        need(not NAMED_IDENTITY, 404, "endpoint_not_found")
         code = body.get("code")
         need(isinstance(code, str) and 0 < len(code) <= 100, 400, "invite_required")
         row = db.execute("""SELECT id,room,expires FROM stays WHERE invite=%s AND active=1
@@ -641,7 +721,11 @@ def dispatch(db, method, path, query, body, header, peer=None, audit_actor=None)
     actor, role, room, stay = authenticate(db, header, peer)
     if audit_actor is not None:
         audit_actor.update(role=role, actor=actor if role in STAFF.values() else None)
+    if NAMED_IDENTITY and path.startswith("/v1/identity/"):
+        audit_actor["operation"] = "identity." + path.removeprefix("/v1/identity/").replace("/", ".")
+        return manage_identity(db, method, path, body, header, role)
     if SECURE and method == "POST" and path == "/v1/security/renew":
+        need(not NAMED_IDENTITY, 404, "endpoint_not_found")
         scope(role, "guest")
         expires = one(db, "SELECT expires FROM stays WHERE id=%s", stay)["expires"]
         token, deadline = bifrost.issue(db, stay, expires, digest)
@@ -649,6 +733,8 @@ def dispatch(db, method, path, query, body, header, peer=None, audit_actor=None)
 
     if method == "GET" and path == "/v1/status":
         scope(role, "guest", "reviewer", "operator")
+        if NAMED_IDENTITY and role == "guest":
+            return status(db, role, stay, query, actor)
         return wait_for_status(db, role, stay, query, header)
     if method == "GET" and path == "/v1/context":
         scope(role, "guest")
@@ -685,6 +771,7 @@ def dispatch(db, method, path, query, body, header, peer=None, audit_actor=None)
         mark(db, "clock.rehearsed", {"phase": phase})
         return roster(db)
     if path == "/v1/stays/invite":
+        need(not NAMED_IDENTITY, 404, "endpoint_not_found")
         scope(role, "operator")
         room = body.get("room")
         need(isinstance(room, str) and room in PROPERTY["rooms"], 400, "room_unknown")
@@ -707,7 +794,7 @@ def dispatch(db, method, path, query, body, header, peer=None, audit_actor=None)
         need("case.submit" in WORKSPACES["guest"]["tools"], 403, "tool_not_allowed")
         if path == "/v1/agent/intake":
             need(AUTO_REVIEW, 404, "agent_not_configured")
-        result = submit_request(db, body, stay, room)
+        result = submit_request(db, body, stay, room, actor if NAMED_IDENTITY else None)
         if path == "/v1/agent/intake":
             return {**result, "case": result["id"], "outcome": "case_created"}
         return result
@@ -841,8 +928,10 @@ def legacy_quantity(body):
     return quantity
 
 
-def submit_request(db, body, stay, room):
+def submit_request(db, body, stay, room, person=None):
     key = key_from(body)
+    if person:
+        key = digest(f"{person}:{key}")
     if AUTO_REVIEW:
         message = body.get("message")
         need(isinstance(message, str) and 0 < len(message.strip()) <= 500, 400, "message_required")
@@ -859,6 +948,8 @@ def submit_request(db, body, stay, room):
         return {key: prior[key] for key in ("id", "status", "review")}
     case = new_id()
     db.execute("INSERT INTO cases VALUES(%s,%s,%s,%s,%s,%s,%s)", (case, stay, room, key, quantity, "received", time()))
+    if person:
+        db.execute("INSERT INTO hotel_case_owners VALUES(%s,%s)", (case, person))
     result = {"id": case, "status": "received"}
     event = {"id": case}
     if message is not None:
@@ -929,7 +1020,15 @@ class Handler(BaseHTTPRequestHandler):
         with db.transaction():
             if self.command == "POST":
                 database.lock_workflow(db)
-            if SECURE and self.command == "POST" and path.path.startswith("/v1/security/") and path.path != "/v1/security/renew":
+            ceremony = re.fullmatch(r"/v1/identity/(register|login)/(begin|finish)", path.path)
+            if NAMED_IDENTITY and ceremony and self.command == "POST":
+                audit_actor["operation"] = "identity." + ".".join(ceremony.groups())
+                try:
+                    result = registration.ceremony(db, body, *ceremony.groups(), audit_actor)
+                except staff_identity.IdentityError as exc:
+                    code, result = exc.status, {"error": exc.reason}
+            elif SECURE and self.command == "POST" and path.path.startswith("/v1/security/") and path.path != "/v1/security/renew":
+                need(not NAMED_IDENTITY, 404, "endpoint_not_found")
                 if peer == "registrar":
                     audit_actor.update(role="registrar")
                 try:
@@ -998,7 +1097,10 @@ def main():
         db.execute(SCHEMA)
         if SECURE:
             db.execute("ALTER TABLE stays ADD COLUMN IF NOT EXISTS session_expires DOUBLE PRECISION")
-            db.execute(staff_identity.SCHEMA)
+            if NAMED_IDENTITY:
+                db.execute(registration.SCHEMA)
+            else:
+                db.execute(staff_identity.SCHEMA)
             db.execute(audit.OUTBOX)
     Thread(target=run_workflows, daemon=True).start()
     if AUTO_REVIEW and not SECURE:

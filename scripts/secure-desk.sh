@@ -11,7 +11,7 @@ if [[ -n "$station" ]]; then
     b) port=18822; api_port=18832; subnet=225 ;;
     *) echo 'Choose secure demo station a or b.' >&2; exit 2 ;;
   esac
-  export HOTEL_DESK_INGRESS_ALIAS="desk-ingress-$station"
+  export HOTEL_DESK_INGRESS_ALIAS="${HOTEL_DESK_INGRESS_ALIAS:-desk-ingress-$station}"
   export HOTEL_SECURE_DASHBOARD_PORT="${HOTEL_SECURE_DASHBOARD_PORT:-$port}"
   export PILOT_PORT="${PILOT_PORT:-$api_port}"
   export HOTEL_DESK_INGRESS_SUBNET="${HOTEL_DESK_INGRESS_SUBNET:-10.247.$subnet.0/28}"
@@ -51,6 +51,10 @@ if [[ -n "$station" ]]; then
   compose+=(-f security/reviewer.compose.yaml -f security/demo-ui.compose.yaml)
 fi
 
+if [[ ${HOTEL_NAMED_IDENTITY:-0} == 1 ]]; then
+  [[ -n "$station" ]] || { echo 'The named desk needs a local station.' >&2; exit 2; }
+  compose+=(-f security/named-identity.compose.yaml)
+fi
 configure_station() {
   local source label
   source=${HOTEL_OPENAI_KEY_FILE:-}
@@ -74,12 +78,17 @@ configure_station() {
     .services[$kitchen.service] //= {description:$kitchen.allowed_request,
       queues:($property[0].floors | map_values($label + " · Kitchen")), staff:[$kitchen.staff_actor]}
   ' "$HOTEL_ROUTING_MANIFEST" > "$HOTEL_DESK_CONFIG_DIR/routing.json"
-  jq -L dashboard --slurpfile roles config/roles.json --rawfile overview dashboard/operations-overview.md \
-    --rawfile architecture dashboard/operations-architecture.md --rawfile workspaces dashboard/operations-workspaces.md \
-    --rawfile data dashboard/operations-data.md --rawfile build dashboard/operations-build.md \
-    -f dashboard/operations.jq dashboard/flows.json \
-    | jq --arg label "$label" --slurpfile property "$HOTEL_DESK_CONFIG_DIR/property.json" --rawfile guest_session_code dashboard/secure-guest-session.js -f dashboard/secure.jq \
-    > "$PILOT_STATE_DIR/flows.json"
+  if [[ ${HOTEL_NAMED_IDENTITY:-0} == 1 ]]; then
+    jq --rawfile identity_ui dashboard/identity.vue --rawfile identity_proxy dashboard/identity-proxy.js \
+      -f dashboard/identity.jq dashboard/flows.json > "$PILOT_STATE_DIR/flows.json"
+  else
+    jq -L dashboard --slurpfile roles config/roles.json --rawfile overview dashboard/operations-overview.md \
+      --rawfile architecture dashboard/operations-architecture.md --rawfile workspaces dashboard/operations-workspaces.md \
+      --rawfile data dashboard/operations-data.md --rawfile build dashboard/operations-build.md \
+      -f dashboard/operations.jq dashboard/flows.json \
+      | jq --arg label "$label" --slurpfile property "$HOTEL_DESK_CONFIG_DIR/property.json" --rawfile guest_session_code dashboard/secure-guest-session.js -f dashboard/secure.jq \
+      > "$PILOT_STATE_DIR/flows.json"
+  fi
 }
 
 case "${1:-}" in
@@ -92,6 +101,9 @@ case "${1:-}" in
     export HOTEL_CERT_REVISION
     HOTEL_CERT_REVISION=$(cat "$PILOT_STATE_DIR"/pki/{ingress,harness,audit}/{ca,server}.pem | "$HOTEL_OPENSSL" dgst -sha256)
     bash scripts/desk-release.sh configure
+    if [[ ${HOTEL_NAMED_IDENTITY:-0} == 1 ]]; then
+      cp security/named-identity.Caddyfile "$HOTEL_DESK_CONFIG_DIR/service-desk.Caddyfile"
+    fi
     if [[ -n "$station" ]]; then
       bash -c 'source security/pki.sh "$1"; issue request-reviewer peer' _ "$PILOT_STATE_DIR"
       configure_station
@@ -100,7 +112,7 @@ case "${1:-}" in
       "${compose[@]}" build dashboard
     fi
     export HOTEL_DESK_CONFIG_REVISION
-    HOTEL_DESK_CONFIG_REVISION=$(cat "$HOTEL_DESK_CONFIG_DIR"/{property,routing,workspaces}.json \
+    HOTEL_DESK_CONFIG_REVISION=$(cat "$HOTEL_DESK_CONFIG_DIR"/{property,routing,workspaces}.json "$HOTEL_DESK_CONFIG_DIR/service-desk.Caddyfile" \
       | "$HOTEL_OPENSSL" dgst -sha256)
     if [[ -n "$station" ]]; then
       export HOTEL_DASHBOARD_REVISION
@@ -109,9 +121,15 @@ case "${1:-}" in
     docker build --target security --tag "$SECURITY_IMAGE" .
     "${compose[@]}" up -d --wait --wait-timeout 90 --no-build --pull missing
     bash scripts/desk-release.sh check
-    if [[ -n "$station" ]]; then
+    if [[ ${HOTEL_NAMED_IDENTITY:-0} == 1 ]]; then
+      printf 'Open http://localhost:%s/hotel/guest\n' "$HOTEL_SECURE_DASHBOARD_PORT"
+    elif [[ -n "$station" ]]; then
       printf 'Open http://127.0.0.1:%s/hotel/guest\n' "$HOTEL_SECURE_DASHBOARD_PORT"
     fi
+    ;;
+  bootstrap)
+    [[ ${HOTEL_NAMED_IDENTITY:-0} == 1 && $# == 3 ]] ||       { echo 'Usage: bash scripts/identity-desk.sh bootstrap USERNAME "Full Name"' >&2; exit 2; }
+    "${compose[@]}" exec -T harness python -m security.registration "$2" "$3"
     ;;
   check)
     bash scripts/desk-release.sh check
