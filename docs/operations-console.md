@@ -1,0 +1,42 @@
+# Hotel operations console
+
+[Open the console](http://127.0.0.1:18795/hotel/overview) on the pilot Mac. This is a stock FlowFuse dashboard on Node-RED. The operations profile adds navigation, Markdown, Mermaid diagrams and live tables using configuration only.
+
+- **Guest, Review, Housekeeping** test Rooms 201 and 301. The console has one active demo stay at a time.
+- **Live activity** shows the latest 40 property events, including linked case and work IDs and device results. Use the table search to find a room or operation ID.
+- **System architecture** maps the running containers, the request sequence and the deployment model for larger hotels.
+- **Workspaces & tools** shows the assigned roles and their authority, live guest context, and versioned hotel and room wiki content.
+- **Data & release** maps records to their stores, recovery behavior, and the difference between the simulator, the secure desk API, and device commissioning.
+
+The console is loopback-only and uses synthetic identities. Treat it as a single-tester operator console. The reviewer projection is intentionally visible in Live activity. The secure passkey desk uses a separate API and separate state.
+
+The browser walkthrough covered towel requests and lamp readback in both rooms, exclusion of a Room 301 job from the Floor 02 queue, and a Floor 02 job accepted and completed by the evening shift. Live activity retains the events when the dashboard container is replaced.
+
+## Start a clean operations profile
+
+Run the following in Bash from the pilot repository. It reuses the existing Node-RED, FlowFuse Dashboard, room worker and harness definitions.
+
+```bash
+umask 077
+export COMPOSE_PROJECT_NAME=limi-hotel-operations PILOT_STATE_DIR="$PWD/.pilot/operations"
+export PILOT_SUBNET=10.247.207.0/28 PILOT_DASHBOARD_PORT=18795 PILOT_WORK_DEADLINE_SECONDS=90
+export DEVICE_BACKEND=simulator
+python3 scripts/init-pilot.py
+jq '.rooms |= with_entries(select(.key == "201" or .key == "301"))' \
+  config/property.json > "$PILOT_STATE_DIR/property.json"
+jq --rawfile overview dashboard/operations-overview.md \
+   --rawfile architecture dashboard/operations-architecture.md \
+   --rawfile workspaces dashboard/operations-workspaces.md \
+   --rawfile data dashboard/operations-data.md \
+   -f dashboard/operations.jq dashboard/flows.json > "$PILOT_STATE_DIR/flows.json"
+chmod 644 "$PILOT_STATE_DIR/"{flows,property}.json
+for volume in harness-data room-201-data room-301-data; do
+  docker volume create --label "limi.owner=limi-hotel/$COMPOSE_PROJECT_NAME" \
+    "${COMPOSE_PROJECT_NAME}_$volume" >/dev/null
+done
+docker compose -f compose.yaml -f dashboard/operations.compose.yaml --profile ui config --quiet
+docker compose -f compose.yaml -f dashboard/operations.compose.yaml --profile ui \
+  up -d --build --wait harness room-201 room-301 dashboard
+```
+
+On the pilot Mac the images are already tagged for this project. Use `--no-build --pull never` in place of `--build` to reuse them. After generating new flow or property configuration, add `--force-recreate` to load the updated files. To stop and retain the operations data, use the same Compose files and environment with `stop`. The existing shift rehearsal, device commissioning and secure desk use separate Docker projects and volumes.

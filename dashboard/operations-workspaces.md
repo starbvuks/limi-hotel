@@ -1,0 +1,24 @@
+## Who sees the request and who can act
+
+The pilot runs the existing deterministic harness. The roles in this table define what future agents could invoke through the same contracts. This console runs no live model inference or training.
+
+| Workspace | Context and scope | Permitted actions | Who executes in the pilot |
+|---|---|---|---|
+| **Hotel / operator** | Property, room catalog, rehearsal clock and stays | Invite, check out, record corrections | Operator controls |
+| **Guest / stay** | One active stay, room, area, allowed sensors and guest-safe events | Submit a case, read status and wiki, view room context, request a simulated light change | Guest dashboard calls typed tools |
+| **Review / dispatch** | Property-wide incoming case queue and work state | Approve a case, offer handoff, review escalation, read status and wiki | Separate reviewer role |
+| **Room execution** | Immutable room scope, current leases, configured capabilities and sensor map | Lease authorized actions, report verified results, publish observations | Worker for 201 or 301 |
+| **Staff** | Active shift, set of covered floors and visible work cards | Claim, accept a named handoff, complete assigned work, read wiki | Selected housekeeping role |
+| **Wiki retrieval** | Hotel and room notes in versioned source | Read approved wiki pages using authenticated roles | Harness serves the checked-in Markdown |
+| **Escalation / watcher** | Persistent due times and eligible coverage | Mark overdue once, surface to review | Harness scheduler. A separate watcher agent belongs to the reference design. |
+
+### How context becomes action
+
+1. An invite binds the guest session to a stay and room. The harness assembles the guest room, area, allowed sensors and tool list. See the live projection below.
+2. The request takes the typed path for towels or a reversible light set. The harness validates role, scope and arguments before it writes state. It applies idempotency within the stay.
+3. Review and execution use their own role and credentials. Housekeeping can finish its assigned work. Room workers can execute only a lease for their own room.
+4. The guest reads their own ordered status. Staff see eligible cards. Reviewer activity adds case and work references for troubleshooting.
+
+Contracts live in `config/workspaces.json`, `config/tools.json` and `config/property.json`. Knowledge files are `wiki/hotel.md` and `wiki/room.md`. Correctness instrumentation records the selected tool, argument outcome and version fields. The pilot’s model version is empty.
+
+The hotel wiki fixture describes Floor 02. The property and shift manifests govern routing for both floors.

@@ -1,0 +1,11 @@
+services:
+  harness:
+    ports: !reset []
+    volumes:
+      - ${PILOT_STATE_DIR:?Use an isolated operations state directory}/property.json:/app/config/property.json:ro
+  room-202:
+    profiles: [legacy-room]
+  dashboard:
+    volumes:
+      - ${PILOT_STATE_DIR:?Use an isolated operations state directory}/flows.json:/opt/hotel-dashboard/flows.json:ro
+    restart: unless-stopped
