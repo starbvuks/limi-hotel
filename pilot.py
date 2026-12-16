@@ -68,6 +68,9 @@ CREATE TABLE IF NOT EXISTS request_reviews (
   state TEXT NOT NULL, lease TEXT, lease_until REAL, reason TEXT, service TEXT, queue TEXT
 );
 CREATE INDEX IF NOT EXISTS request_review_pending ON request_reviews(state, lease_until);
+CREATE TABLE IF NOT EXISTS review_trace (
+  case_id TEXT PRIMARY KEY REFERENCES request_reviews(case_id), details TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS case_responses (
   case_id TEXT PRIMARY KEY REFERENCES cases(id), message TEXT NOT NULL
 );
@@ -234,6 +237,12 @@ def dispatch_review(db, case, service, route, source):
     return work
 
 
+def save_review_trace(db, case_id, trace):
+    db.execute("""INSERT INTO review_trace VALUES(?,?)
+                  ON CONFLICT(case_id) DO UPDATE SET details=excluded.details""",
+               (case_id, json.dumps(trace)))
+
+
 def claim_review(db):
     with db:
         db.execute("BEGIN IMMEDIATE")
@@ -248,10 +257,26 @@ def claim_review(db):
         lease = new_id()
         db.execute("UPDATE request_reviews SET lease=?, lease_until=? WHERE case_id=?",
                    (lease, now + agent_review.TIMEOUT + 15, row["id"]))
-        mark(db, "review.started", {"case": row["id"], "model": agent_review.MODEL,
+        services = {}
+        if agent_review.DISPATCH in REVIEW_TOOLS:
+            services = {key: route["description"] for key, route in services_for(row["room"]).items()}
+        issue = None
+        if agent_review.REFER not in REVIEW_TOOLS:
+            issue = "tool_not_allowed"
+        elif not agent_review.URL or not agent_review.MODEL:
+            issue = "model_unavailable"
+        tools = {} if issue else agent_review.review_tools(services)
+        offered = []
+        for name, schema in tools.items():
+            argument, choices = agent_review.tool_options(schema)
+            offered.append({"tool": name, "argument": argument, "choices": choices})
+        trace = {"model": agent_review.MODEL if tools else None, "offered": offered,
+                 "state": "choosing" if tools else "fallback", "issue": issue}
+        save_review_trace(db, row["id"], trace)
+        mark(db, "review.started", {"case": row["id"], "model": trace["model"], "tools": offered,
                                     "routing_version": ROUTING["version"]},
              row["stay"], row["room"])
-        return {**dict(row), "lease": lease}
+        return {**dict(row), "lease": lease, "services": services, "tools": tools, "trace": trace}
 
 
 def finish_review(db, case, tool, value):
@@ -264,6 +289,15 @@ def finish_review(db, case, tool, value):
                              (case["id"], case["lease"], time(), time())).fetchone()
         if current is None:
             return
+        trace = case["trace"]
+        if tool:
+            argument, _ = agent_review.tool_options(case["tools"][tool])
+            selection = {"tool": tool, "argument": argument, "value": value}
+            trace.update(state="selected", selected=selection)
+            mark(db, "review.tool_selected", {"case": case["id"], **selection}, case["stay"], case["room"])
+        else:
+            trace.update(state="fallback", issue=value)
+        save_review_trace(db, case["id"], trace)
         if tool == agent_review.DISPATCH:
             route = services_for(case["room"]).get(value)
             if route and tool in REVIEW_TOOLS:
@@ -286,11 +320,10 @@ def run_reviewer():
             case = claim_review(db)
             if case is None:
                 continue
-            services = {key: route["description"] for key, route in services_for(case["room"]).items()}
-            if agent_review.REFER not in REVIEW_TOOLS:
-                finish_review(db, case, None, "tool_not_allowed")
-                continue
-            tool, value = agent_review.propose(case["message"], services if agent_review.DISPATCH in REVIEW_TOOLS else {})
+            if case["tools"]:
+                tool, value = agent_review.propose(case["message"], case["services"], case["tools"])
+            else:
+                tool, value = None, case["trace"]["issue"]
             finish_review(db, case, tool, value)
         except sqlite3.Error:
             logging.exception("Could not advance the request review")
@@ -421,10 +454,12 @@ def status(db, role, stay, query):
     if role == "guest":
         rows = db.execute("""SELECT seq,kind,data,at FROM events WHERE stay=? AND seq>?
                              AND kind NOT LIKE 'tool.%' ORDER BY seq LIMIT 100""", (stay, after))
-        cases = db.execute("""SELECT c.id,c.quantity,c.status,r.message AS request,r.state AS review,a.message AS response,
+        cases = db.execute("""SELECT c.id,c.quantity,c.status,r.message AS request,r.state AS review,
+            r.queue AS review_queue,r.reason AS review_reason,t.details AS reviewer_trace,a.message AS response,
             CASE WHEN h.work_id IS NOT NULL THEN 'handoff_pending' ELSE w.status END AS delivery
             FROM cases c LEFT JOIN work w ON w.case_id=c.id
             LEFT JOIN request_reviews r ON r.case_id=c.id
+            LEFT JOIN review_trace t ON t.case_id=c.id
             LEFT JOIN case_responses a ON a.case_id=c.id
             LEFT JOIN handoffs h ON h.work_id=w.id WHERE c.stay=? ORDER BY c.created""", (stay,))
     else:
@@ -438,6 +473,10 @@ def status(db, role, stay, query):
     if role == "guest":
         for event in events:
             event["data"].pop("staff", None)
+        cases = [dict(case) for case in cases]
+        for case in cases:
+            if case["reviewer_trace"]:
+                case["reviewer_trace"] = json.loads(case["reviewer_trace"])
     return {"cursor": events[-1]["seq"] if events else after, "events": events,
             "cases": [dict(case) for case in cases]}
 

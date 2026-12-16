@@ -34,9 +34,7 @@ def tool(name, description, argument, options):
     }
 
 
-def propose(message, services):
-    if not URL or not MODEL:
-        return None, "model_unavailable"
+def review_tools(services):
     tools = {}
     if services:
         tools[DISPATCH] = tool(
@@ -55,6 +53,16 @@ def propose(message, services):
         "service, or needs human judgment for safety, privacy, payment or access.",
         "reason", REASONS,
     )
+    return tools
+
+
+def tool_options(schema):
+    parameters = schema["function"]["parameters"]
+    argument, = parameters["required"]
+    return argument, parameters["properties"][argument]["enum"]
+
+
+def propose(message, services, tools):
     body = {
         "model": MODEL,
         "messages": [{"role": "user", "content": json.dumps({
@@ -88,8 +96,7 @@ def propose(message, services):
         if name not in tools:
             return None, "tool_not_allowed"
         args = json.loads(function["arguments"])
-        argument, = tools[name]["function"]["parameters"]["required"]
-        allowed = services if name == DISPATCH else REASONS
+        argument, allowed = tool_options(tools[name])
         if not isinstance(args, dict) or set(args) != {argument}:
             return None, "invalid_arguments"
         value = args[argument]

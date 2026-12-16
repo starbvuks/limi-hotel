@@ -15,7 +15,9 @@ The console is loopback-only and uses synthetic identities. Treat it as a single
 
 For shift handoff, use the dedicated role pages. Claim a Floor 02 job on the day shift, select **Overlap · 14:55** in Review, then **Offer to evening**. Select **Evening · 15:05**. In Staff choose **Evening · Floors 02 and 03**, then **Accept** and **Complete**. The work order retains its original deadline.
 
-The execution journal records the reviewer model and the case, dispatch or referral. Request text and front desk replies are stored in SQLite and shown only through their scoped case or work views. A referred case remains available until staff handle it. Room light control continues through the separate typed button and verified room-worker path.
+On the Walkthrough, **Reviewer tools** shows the tools and allowed arguments sent to the model for the current case. It marks the validated selection and argument, or explains why the harness referred the case without a model selection. The card updates on the dashboard's two-second refresh and retains the selection after staff act. Reviews created before tool recording started have no offered-tool list.
+
+The execution journal records the reviewer model, tools offered, validated selection and dispatch or referral. Request text and front desk replies are stored in SQLite and shown only through scoped case or work views. A referred case remains available until staff handle it. Room light control continues through the separate typed button and verified room-worker path.
 
 ## Start a clean operations profile
 

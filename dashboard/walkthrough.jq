@@ -53,7 +53,7 @@ def walkthrough:
     else . end
   ) + [
     card("guide-guest"; "Guest"; 12; 2),
-    card("guide-review"; "Intake and review"; 6; 3),
+    card("guide-review"; "Reviewer tools"; 6; 3),
     card("guide-housekeeping"; "Staff and completion"; 6; 4),
     message("guide-next"; "ops-start-group"; 2; "**{{ msg.payload?.next || 'Choose a room to begin.' }}**\n\n{{ msg.payload?.request || '' }}"),
     (button("start201";"guide-201";"guide-guest";"Check in to 201";1;3)),
@@ -62,8 +62,14 @@ def walkthrough:
     (copy("ops-agent-form"; "guide-request"; "guide-guest"; 5) |
       .name = "Write a request" | .submit = "Send my request" | .wires = [["guide-intake-gate"]]),
     message("guide-intake-feedback"; "guide-review"; 1; "{{ msg.payload || '' }}"),
-    message("guide-agent-proof"; "guide-review"; 2; "{{ msg.payload?.proof || '' }}"),
-    message("guide-review-proof"; "guide-review"; 3; "{{ msg.payload?.review || '' }}"),
+    message("guide-agent-proof"; "guide-review"; 2; "**{{ msg.payload?.reviewSummary || 'Send a request to see the reviewer’s tools.' }}**\n\n{{ msg.payload?.reviewModel || '' }}"),
+    (copy("ops-context-table"; "guide-review-tools"; "guide-review"; 3) |
+      .showSearch = false | .maxrows = 0 | .columns = [
+        {key:"tool", title:"Tool offered", type:"text", keyType:"key", align:"start", width:""},
+        {key:"options", title:"Allowed arguments", type:"text", keyType:"key", align:"start", width:""},
+        {key:"pick", title:"Selection", type:"text", keyType:"key", align:"start", width:""}
+      ]),
+    message("guide-review-proof"; "guide-review"; 4; "{{ msg.payload?.reviewOutcome || '' }}"),
     message("guide-staff-state"; "guide-housekeeping"; 1; "{{ msg.payload?.delivery || 'A staff job appears when the reviewer dispatches it.' }}"),
     (button("start201";"guide-claim";"guide-housekeeping";"Claim job";2;6) | .wires = [["guide-claim-gate"]]),
     (button("start201";"guide-complete";"guide-housekeeping";"Mark complete";3;6) | .wires = [["guide-complete-gate"]]),
@@ -81,9 +87,11 @@ def walkthrough:
     change("guide-feedback-copy"; "Summarize the intake result";
       [set_value("payload";"msg";"$contains(payload, \"Case submitted\") ? \"Your request was saved.\" : $replace(payload, /[*\\x60]/, \"\")")];
       ["guide-intake-feedback"]),
-    state_capture("guide-guest-state"; "guideGuest"; "{\"stay\":sessionId,\"cases\":payload.cases,\"events\":[payload.events[kind in [\"review.started\",\"review.dispatched\",\"review.referred\"]]]}"),
+    state_capture("guide-guest-state"; "guideGuest"; "{\"stay\":sessionId,\"cases\":payload.cases}"),
     state_capture("guide-work-state"; "guideWork"; "{\"cards\":payload.cards,\"coverage\":payload.coverage}"),
     state_capture("guide-save-run"; "#:(stay)::guideRun"; "{\"case\":payload.id,\"stay\":sessionId}"),
+    change("guide-review-table"; "Show the tools offered for this case";
+      [set_value("payload";"msg";"payload.reviewTools")]; ["guide-review-tools"]),
     change("guide-view"; "Show one request and its next authorized step"; [
       set_value("payload"; "msg"; "(
         $guest := $flowContext(\"guest\",\"stay\");
@@ -101,9 +109,14 @@ def walkthrough:
         $awaitingReview := $case.status = \"received\" and $not($referred);
         $claim := $boolean($staff) and $job.status in [\"queued\",\"escalated\"];
         $finish := $boolean($staff) and $job.status = \"claimed\" and $not($boolean($job.handoff_to));
-        $started := $guestFeed.events[kind = \"review.started\" and data.case = $id][-1].data;
-        $decision := $guestFeed.events[kind = \"review.dispatched\" and data.case = $id][-1].data;
-        $referral := $guestFeed.events[kind = \"review.referred\" and data.case = $id][-1].data;
+        $trace := $case.reviewer_trace;
+        $selection := $trace.selected;
+        $reviewSummary := $case.status = \"cancelled\" ? \"Review cancelled at checkout\" :
+          $trace.state = \"selected\" ? \"Model picked \" & $selection.tool :
+          $trace.state = \"choosing\" ? \"Model is choosing a tool…\" :
+          $trace.state = \"fallback\" ? \"No model selection · \" & $replace($trace.issue, \"_\", \" \") :
+          $awaitingReview ? \"Waiting for the reviewer\" :
+          $case.id ? \"Tool choices were not recorded for this request.\" : \"\";
         $room := $guest.room ? \"Room \" & $guest.room : \"\";
         $next := $not($exists($guest.stay)) ? \"Check in to a room to start.\" :
           $busy ? \"Saving your request…\" :
@@ -121,14 +134,19 @@ def walkthrough:
             ($staff ? \"\n\nActing as \" & $lookup($workFeed.coverage, $staff).name & \".\" : \"\") : \"\";
         {\"stay\":$guest.stay,\"work\":$job.id,\"staff\":$staff,
          \"next\":$next,\"request\":$id ? $room & \" · Case \" & $id : $room,\"delivery\":$delivery,
-         \"proof\":$started.model ? \"Reviewer model \" & $started.model : \"\",
-         \"review\":$decision ? \"Dispatched to \" & $decision.queue & \" · Tool \" & $decision.tool :
-           $referral ? \"Referred to \" & $referral.queue & \" · \" & $replace($referral.reason, \"_\", \" \") : \"\",
+         \"reviewSummary\":$reviewSummary, \"reviewModel\":$trace.model ? \"Reviewer model: \" & $trace.model : \"\",
+         \"reviewTools\":[$trace.offered.{
+           \"tool\":tool, \"options\":argument & \": \" & $join(choices, \", \"),
+           \"pick\":tool = $selection.tool ? $selection.argument & \" = \" & $selection.value : \"\"
+         }],
+         \"reviewOutcome\":$case.review = \"dispatched\" ? \"Dispatched to \" & $case.review_queue :
+           $referred ? \"With \" & $case.review_queue & \" · \" & $replace($case.review_reason, \"_\", \" \") :
+           $case.review = \"resolved\" ? \"Resolved by the front desk\" : \"\",
          \"can\":{\"checkin\":$not($exists($flowContext(\"stayId\",\"stay\"))) and $not($exists($flowContext(\"starting\"))),\"checkout\":$exists($flowContext(\"stayId\",\"stay\")),
          \"send\":$exists($guest.stay) and $not($busy) and $not($awaitingReview),\"claim\":$claim,\"complete\":$finish}}
       )"),
       {t:"set",p:"guideView",pt:"flow",to:"payload",tot:"msg"},
       {t:"delete",p:"headers",pt:"msg"}, {t:"delete",p:"body",pt:"msg"}, {t:"delete",p:"filename",pt:"msg"}
-    ]; ["guide-next","guide-agent-proof","guide-review-proof","guide-staff-state","guide-enable-checkin","guide-enable-checkout",
+    ]; ["guide-next","guide-agent-proof","guide-review-table","guide-review-proof","guide-staff-state","guide-enable-checkin","guide-enable-checkout",
         "guide-enable-send","guide-enable-claim","guide-enable-complete"])
   ];
