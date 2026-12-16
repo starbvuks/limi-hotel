@@ -584,18 +584,18 @@ def dispatch(db, method, path, query, body, header, peer=None, audit_actor=None)
         case = one(db, """SELECT c.*, t.details FROM cases c JOIN review_trace t ON t.case_id=c.id
                           JOIN request_reviews r ON r.case_id=c.id WHERE c.id=%s AND r.lease=%s""",
                    body["id"], body["lease"])
-        trace = json.loads(case["details"])
-        offered = {entry["tool"]: entry["choices"] for entry in trace["offered"]}
+        review_trace = json.loads(case["details"])
+        offered = {entry["tool"]: entry["choices"] for entry in review_trace["offered"]}
         tool, value = body.get("tool"), body["value"]
         need(tool is None or (isinstance(tool, str) and value in offered.get(tool, [])),
              400, "invalid_review_result")
-        need(tool is not None or value in agent_review.FAILURES or value == trace["issue"],
+        need(tool is not None or value in agent_review.FAILURES or value == review_trace["issue"],
              400, "invalid_review_result")
         services = {key: route["description"] for key, route in services_for(case["room"]).items()}
         if tool == agent_review.DISPATCH:
             need(value in services, 409, "service_unavailable")
         tools = agent_review.review_tools(services)
-        applied = finish_review(db, {**dict(case), "lease": body["lease"], "trace": trace,
+        applied = finish_review(db, {**dict(case), "lease": body["lease"], "trace": review_trace,
                                     "services": services, "tools": tools}, tool, value)
         need(applied, 409, "review_lease_inactive")
         audit_actor["operation"] = "review.finish"
