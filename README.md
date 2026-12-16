@@ -6,14 +6,19 @@ Start with the [founder handoff](docs/founder-review.md), [architecture and firs
 
 ## Run the London walkthrough
 
-Use Docker Engine with Compose, Python 3, and `jq`. Set `HOTEL_OPENAI_KEY_FILE` to an absolute path in your local protected storage containing an OpenAI project key. The key file must be accessible to Docker and should remain outside the checkout.
+Accept the private GitHub invitation and clone the repository. Use macOS with Docker Desktop or Linux with Docker Engine and Compose v2.24.4 or later. Install Git, Python 3, `jq`, and `curl`. Start Docker and make sure it can pull the public images and npm packages. Use your own OpenAI API project key with billing and access to `gpt-4.1-mini`. Save the key in an owner-readable file outside the checkout. The launcher prepares a copy inside the owner-only, Git-ignored local state directory for its read-only container mount.
 
 ```sh
+git clone https://github.com/starbvuks/limi-hotel.git
+cd limi-hotel
+export HOTEL_OPENAI_KEY_FILE="/absolute/path/to/your/openai-key-file"
 bash scripts/london-demo.sh a
 bash scripts/london-demo.sh b
 ```
 
 Open Hotel A's [Walkthrough](http://127.0.0.1:18811/hotel/overview), [Roles & handoffs](http://127.0.0.1:18811/hotel/roles), and [Live workflows](http://127.0.0.1:18811/hotel/activity). Hotel B runs on port 18812. Ask for one fruit plate in A or still water in B, observe the reviewer, then claim and complete from the kitchen queue. The [London demo guide](docs/london-demo.md) covers property isolation and setup.
+
+Run `bash scripts/london-demo.sh a stop` and `bash scripts/london-demo.sh b stop` to stop the stations and keep the local rehearsal history. The walkthrough runs on the same computer as Docker. Its demo grants, simulated devices and synthetic stays are for local use.
 
 ## Two-floor shift rehearsal
 

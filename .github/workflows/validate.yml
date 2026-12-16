@@ -50,6 +50,17 @@ jobs:
       - run: python3 scripts/demo.py
       - run: bash scripts/shifts.sh up
       - run: bash scripts/shifts.sh demo
+      - name: Start a London station without external credentials
+        run: |
+          umask 077
+          export HOTEL_OPENAI_KEY_FILE="$RUNNER_TEMP/london-startup.fixture"
+          printf 'local-startup-fixture\n' > "$HOTEL_OPENAI_KEY_FILE"
+          bash scripts/london-demo.sh a
+          docker exec limi-hotel-london-demo-a-harness-1 test -r /run/hotel-openai-key
+          docker exec limi-hotel-london-demo-a-dashboard-1 test -r /run/pilot/staff-kitchen.token
+          curl -fsS -o /dev/null http://127.0.0.1:18811/hotel/roles
+      - if: always()
+        run: bash scripts/london-demo.sh a stop
       - if: always()
         run: bash scripts/shifts.sh stop
       - if: always()
