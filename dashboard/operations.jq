@@ -3,6 +3,7 @@ include "walkthrough";
 
 (.[] | select(.id == "guest-page")) as $page |
 (.[] | select(.id == "stay")) as $group |
+(.[] | select(.id == "start201")) as $button |
 (.[] | select(.id == "work-open")) as $table |
 (.[] | select(.id == "guest-display")) as $change |
 (.[] | select(.id == "review-work-read")) as $reader |
@@ -87,13 +88,13 @@ map(
     .columns += (table(""; ""; [["queue","Queue"]]).columns)
   elif .id == "work-open-public" or .id == "staff-open-public" or .id == "staff-claimed-public" or .id == "staff-accept-public" then
     .rules[0].to |= sub("\"quantity\":quantity"; "\"request\":request ? request : \"Earlier request\",\"queue\":queue")
-  elif .id == "refresh" then .wires[0] += ["ops-health-read"]
-  elif .id == "http-result" or .id == "report-error" then .wires[-1] += ["ops-health-guard", "ops-agent-error"]
+  elif .id == "refresh" then .wires[0] |= (map(select(. != "review-read")) + ["ops-health-read"])
+  elif .id == "http-result" or .id == "report-error" then .wires[-1] += ["ops-health-guard", "ops-agent-error", "ops-relay"]
   elif .id == "review-read" then
     (.rules[] | select(.p == "url")) |=
-      (.to = "\"http://harness:8777/v1/status?after=\" & ($flowContext(\"opsCursor\") ? $flowContext(\"opsCursor\") : 0)")
+      (.to = "\"http://harness:8777/v1/status?wait=4&after=\" & (cursor ? cursor : 0)")
   elif .id == "success" then
-    .wires[4] += ["ops-events-cursor", "ops-case-count"] |
+    .wires[4] = ["ops-relay"] |
     .rules[-1] as $fallback |
     .rules[-1] = {t: "eq", v: "ops-context-read", vt: "str"} |
     .rules += [
@@ -117,8 +118,9 @@ map(
   page("ops-build"; "Build status"; "/build"; "clipboard-check-outline"; 9),
   group("ops-start-group"; "Rehearsal guide"; "ops-home"; 8; 1),
   group("ops-now-group"; "Runtime"; "ops-home"; 4; 2),
-  group("ops-tracker-group"; "Recent workflow runs"; "ops-activity"; 12; 1),
-  group("ops-events-group"; "Execution journal"; "ops-activity"; 12; 2),
+  group("ops-relay-group"; "Activity feed"; "ops-activity"; 12; 1),
+  group("ops-tracker-group"; "Recent workflow runs"; "ops-activity"; 12; 2),
+  group("ops-events-group"; "Execution journal"; "ops-activity"; 12; 3),
   group("ops-systems-group"; "Architecture and deployment"; "ops-system"; 12; 1),
   group("ops-roles-group"; "Routing and authority"; "ops-workspaces"; 12; 1),
   group("ops-context-group"; "Live guest context"; "ops-workspaces"; 12; 2),
@@ -134,6 +136,55 @@ map(
   markdown("ops-build-doc"; "ops-build-group"; $build),
   (markdown("ops-health"; "ops-now-group"; "### {{ msg.payload || 'Connecting to the harness…' }}") | .order = 1),
   (markdown("ops-cases"; "ops-now-group"; "- **{{ msg.payload?.review ?? '—' }}** awaiting review\n- **{{ msg.payload?.progress ?? '—' }}** in progress\n- **{{ msg.payload?.complete ?? '—' }}** completed") | .order = 2),
+  markdown("ops-relay-card"; "ops-relay-group"; "**{{ msg.payload?.phase ?? 'Connecting' }}** · Last event **{{ msg.payload?.cursor ?? 0 }}** · Recovered **{{ msg.payload?.recovered ?? 0 }}** events on the last reconnect\n\nTo rehearse a disconnect, pause here, send a request on [Guest](/hotel/guest), then come back and resume."),
+  ($button + {id: "ops-relay-pause", name: "Pause feed", label: "Pause feed", icon: "pause", group: "ops-relay-group",
+    order: 2, payload: "", topic: "pause", x: 165, y: 1450, wires: [["ops-relay"]]}),
+  ($button + {id: "ops-relay-resume", name: "Resume feed", label: "Resume feed", icon: "play", group: "ops-relay-group",
+    order: 3, payload: "", topic: "resume", x: 165, y: 1490, wires: [["ops-relay"]]}),
+  {id: "ops-relay-tick", type: "inject", z: "hotel", name: "Keep at most one event read open",
+    props: [{p: "topic", v: "relay-tick", vt: "str"}], once: true, onceDelay: 1, repeat: "1",
+    x: 165, y: 1530, wires: [["ops-relay"]]},
+  {id: "ops-relay", type: "function", z: "hotel", name: "Resume the journal from its last saved event",
+    outputs: 3, x: 500, y: 1490, wires: [["ops-relay-card"], ["review-read"], ["ops-events-cursor", "review-public", "ops-case-count"]],
+    func: "const checkpoint = flow.get('opsCheckpoint', 'stay');
+const cursor = checkpoint?.cursor ?? 0;
+const feed = context.get('feed') ?? { phase: 'Connecting', ticket: null, recovered: 0 };
+let read = null;
+let batch = null;
+
+if (msg.relayApplied && msg.relayTicket === feed.ticket) {
+    feed.ticket = null;
+    if (feed.phase === 'Catching up') feed.recovered += msg.receivedCount;
+    if (feed.phase !== 'Paused' && msg.receivedCount < 100) feed.phase = 'Live';
+} else if (msg.call === 'review-status') {
+    if (!feed.ticket || msg.relayTicket !== feed.ticket) return;
+    if (feed.phase === 'Paused') {
+        feed.ticket = null;
+    } else if (msg.error || msg.statusCode < 200 || msg.statusCode >= 300 || !Array.isArray(msg.payload?.events)) {
+        if (feed.phase === 'Live') feed.recovered = 0;
+        feed.phase = 'Reconnecting';
+        feed.ticket = null;
+    } else {
+        if (feed.phase === 'Reconnecting') feed.phase = 'Catching up';
+        msg.receivedCount = msg.payload.events.length;
+        batch = msg;
+    }
+} else if (msg.topic === 'pause') {
+    feed.phase = 'Paused';
+} else if (msg.topic === 'resume') {
+    if (feed.phase !== 'Paused') return;
+    feed.phase = 'Catching up';
+    feed.recovered = 0;
+} else if (msg.topic !== 'relay-tick' || feed.ticket || feed.phase === 'Paused') {
+    return;
+}
+
+if (!feed.ticket && (msg.topic === 'resume' || msg.topic === 'relay-tick')) {
+    feed.ticket = msg._msgid;
+    read = { relayTicket: feed.ticket, cursor };
+}
+context.set('feed', feed);
+return [{ payload: { phase: feed.phase, cursor, recovered: feed.recovered } }, read, batch];"},
   markdown("ops-tracker-help"; "ops-tracker-group"; "The [Guest](/hotel/guest) form files a case. The model-backed reviewer dispatches to a configured queue or refers it to the front desk. A room worker executes lamp commands. Search a workflow ID in the execution journal."),
   (table("ops-tracker"; "ops-tracker-group"; [["room","Room"],["kind","Workflow"],["stage","Latest recorded step"],["actor","Triggered by"],["root","Workflow ID"]]) | .order = 2 | .maxrows = 5),
   markdown("ops-events-help"; "ops-events-group"; "The latest 40 committed events, newest first. Search a case ID to see model review, its tool decision and any staff work. Search an action ID for lamp readback. A `tool.trace` row records harness tool handling."),
@@ -217,15 +268,15 @@ map(
     "{\"review\":$count(payload.cases[status = \"received\"]),\"progress\":$count(payload.cases[status = \"in_progress\"]),\"complete\":$count(payload.cases[status = \"completed\"])}";
     "ops-cases"),
   (output("ops-events-cursor"; "Advance the event cursor and retain recent rows";
-    "($old := $flowContext(\"opsCursor\") ? $flowContext(\"opsCursor\") : 0; $prior := $flowContext(\"opsEvents\") ? $flowContext(\"opsEvents\") : []; $new := [payload.events[seq > $old].{\"seq\":seq,\"time\":$fromMillis($floor(at * 1000), \"[H01]:[m01]:[s01]\"),\"room\":room ? room : \"Property\",\"event\":kind,\"operation\":data.id ? data.id : data.operation,\"related\":data.case,\"evidence\":kind = \"agent.tool_selected\" ? data.tool & \" · quantity \" & $string(data.quantity) & \" · \" & data.model : kind = \"agent.started\" ? data.model :
+    "($checkpoint := $flowContext(\"opsCheckpoint\", \"stay\"); $old := $checkpoint.cursor ? $checkpoint.cursor : 0; $prior := $checkpoint.rows ? $checkpoint.rows : []; $new := [payload.events[seq > $old].{\"seq\":seq,\"time\":$fromMillis($floor(at * 1000), \"[H01]:[m01]:[s01]\"),\"room\":room ? room : \"Property\",\"event\":kind,\"operation\":data.id ? data.id : data.operation,\"related\":data.case,\"evidence\":kind = \"agent.tool_selected\" ? data.tool & \" · quantity \" & $string(data.quantity) & \" · \" & data.model : kind = \"agent.started\" ? data.model :
       kind = \"review.started\" ? (data.tools[0] ? data.model & \" · Offered: \" & $join(data.tools.tool, \", \") : data.model) :
       kind = \"review.tool_selected\" ? data.tool & \" · \" & data.argument & \" = \" & data.value : kind = \"review.dispatched\" ? data.tool & \" · \" & data.queue : kind = \"review.referred\" ? data.queue & \" · \" & data.reason : data.outcome ? data.outcome & (data.tool ? \" · \" & data.tool : \"\") : $exists(data.verified) ? (data.verified ? \"Verified · \" : \"Unconfirmed · \") & $string(data.observed) : data.phase ? data.phase : data.reason}]; $all := $append($prior, $new); [$all[[$max([0, $count($all) - 40])..($count($all) - 1)]]])";
     "ops-label-events") |
     .rules = ([{t: "set", p: "receivedCursor", pt: "msg", to: "payload.cursor", tot: "msg"}] + .rules + [
-      {t: "set", p: "opsEvents", pt: "flow", to: "payload", tot: "msg"},
-      {t: "set", p: "opsCursor", pt: "flow", to: "$max([$flowContext(\"opsCursor\"), receivedCursor])", tot: "jsonata"},
+      {t: "set", p: "#:(stay)::opsCheckpoint", pt: "flow", to: "{\"cursor\":receivedCursor,\"rows\":payload}", tot: "jsonata"},
+      {t: "set", p: "relayApplied", pt: "msg", to: "true", tot: "bool"},
       {t: "set", p: "payload", pt: "msg", to: "$reverse(payload)", tot: "jsonata"}
-    ])),
+    ]) | .wires[0] += ["ops-relay"]),
   (output("ops-label-events"; "Label the recorded workflow steps";
     ("($steps := " + (workflow_stages | tojson) + ";
       $events := payload;

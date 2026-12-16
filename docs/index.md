@@ -9,6 +9,7 @@ This is the local home for the pilot. The lab uses synthetic stays, staff accoun
 | [Guest](http://127.0.0.1:18782/hotel/guest) · [Review](http://127.0.0.1:18782/hotel/review) · [Housekeeping](http://127.0.0.1:18782/hotel/housekeeping) | Request towels, dispatch, claim, complete and verify the Room 201 lamp through the room gateway. [First-property walkthrough](first-property.md) |
 | [Two-floor Guest](http://127.0.0.1:18780/hotel/guest) · [Review](http://127.0.0.1:18780/hotel/review) · [Housekeeping](http://127.0.0.1:18780/hotel/housekeeping) | Try floor-scoped staff assignment, shift handoff and room worker recovery. [Shift rehearsal](shift-rehearsal.md) |
 | [Hotel operations console](http://127.0.0.1:18795/hotel/overview) | Run the two rooms and follow live events, workspace scope, architecture, and storage from the same sidebar. [Operations console guide](operations-console.md) |
+| [Activity feed rehearsal](http://127.0.0.1:18796/hotel/activity) | On the pilot Mac, pause the feed, send a request on Walkthrough, then resume and check the recovered events. [Steps](operations-console.md#rehearse-an-activity-feed-disconnect) |
 | [Home Assistant floor plan](http://127.0.0.1:18783/limi-floorplan/floor-02) | Watch the read-only Room 201 lamp and temperature markers. Room 202 appears as reference geometry. [Sign-in and floor plan steps](floorplan.md) |
 
 ## See the architecture

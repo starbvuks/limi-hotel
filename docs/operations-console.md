@@ -13,6 +13,17 @@
 
 The console is loopback-only and uses synthetic identities. Treat it as a single-tester operator console. The reviewer projection is intentionally visible in Live workflows. The secure passkey desk uses a separate API and separate state.
 
+## Rehearse an activity-feed disconnect
+
+1. Open **Live workflows** and wait for **Live**. Click **Pause feed** and note the last event sequence.
+2. On **Walkthrough**, send a synthetic request during an active stay. The request and its reviewer continue while the property activity feed is paused.
+3. Return to **Live workflows**. The cursor should still show the same sequence. Click **Resume feed**. Look for the recovered event count and find the case ID in the journal.
+4. Claim or complete the dispatched job and confirm the journal receives the follow-up event without another manual resume.
+
+The feed waits for changes using the existing status API. The dashboard saves its last applied sequence with its recent rows and automatically reconnects from that checkpoint after replacement with the same dashboard volume.
+
+## Inspect tools and staff handoff
+
 For shift handoff, use the dedicated role pages. Claim a Floor 02 job on the day shift, select **Overlap · 14:55** in Review, then **Offer to evening**. Select **Evening · 15:05**. In Staff choose **Evening · Floors 02 and 03**, then **Accept** and **Complete**. The work order retains its original deadline.
 
 On the Walkthrough, **Reviewer tools** shows the tools and allowed arguments sent to the model for the current case. It shows the selected service's routing rule or the referral reason returned by the model. A harness referral is labeled separately. **What happened next** shows recorded case events such as the work order opening, staff claim and completion, and a front desk referral or reply. The card updates on the dashboard's two-second refresh. Reviews created before tool recording started have no offered-tool list.

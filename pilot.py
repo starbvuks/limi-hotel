@@ -468,11 +468,15 @@ def request_history(db, stay):
     return history
 
 
-def status(db, role, stay, query):
+def status_cursor(query):
     try:
-        after = max(0, int(query.get("after", ["0"])[0]))
+        return max(0, int(query.get("after", ["0"])[0]))
     except ValueError as exc:
         raise Problem(400, "invalid_cursor") from exc
+
+
+def status(db, role, stay, query):
+    after = status_cursor(query)
     if role == "guest":
         rows = db.execute("""SELECT seq,kind,data,at FROM events WHERE stay=? AND seq>?
                              AND kind NOT LIKE 'tool.%' ORDER BY seq LIMIT 100""", (stay, after))
@@ -510,13 +514,19 @@ def wait_for_status(db, role, stay, query, authorization):
         wait = min(10, max(0, int(query.get("wait", ["0"])[0])))
     except ValueError as exc:
         raise Problem(400, "invalid_wait") from exc
+    if not wait:
+        return status(db, role, stay, query)
+    after = status_cursor(query)
     deadline = monotonic() + wait
+    sql = "SELECT 1 FROM events WHERE seq>?"
+    params = (after,)
+    if role == "guest":
+        sql += " AND stay=? AND kind NOT LIKE 'tool.%'"
+        params += (stay,)
     while True:
-        if wait:
-            authenticate(db, authorization)
-        result = status(db, role, stay, query)
-        if result["events"] or monotonic() >= deadline:
-            return result
+        authenticate(db, authorization)
+        if db.execute(sql + " LIMIT 1", params).fetchone() or monotonic() >= deadline:
+            return status(db, role, stay, query)
         sleep(0.25)
 
 

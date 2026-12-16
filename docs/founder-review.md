@@ -1,8 +1,22 @@
 # LIMI Hotel founder review
 
-**Founder decision** — Approve a hotel partner for commissioning. The two-floor rehearsal is ready for a local demo with simulated staff shifts and equipment. Commissioning requires real staff identity and attendance, a scoped device gateway and an agreed recovery procedure.
+**Decision for the founder.** Choose one commissioning property, one floor and two rooms. The two-floor lab shows the operating model. The site team can prepare configuration now. Live use follows identity, device, security and recovery checks.
 
 Start with the [two-floor walkthrough](shift-rehearsal.md) and [engineering diagrams](maps/README.md). Show the wrong-floor claim being blocked, the evening shift accepting a job, and housekeeping finishing while a room worker is offline.
+
+## Stack and ownership
+
+| Component | Responsibility | Handoff status |
+| --- | --- | --- |
+| Home Assistant and ha-floorplan | Device state, sensor freshness, in-room automations and operator floor plan | Local Home Assistant fixture and floor plan. A site installer maps the first floor’s rooms, entities, device network and safe control. |
+| LIMI Bifrost | Issues and revokes room, stay, staff and integration scopes. Runtime grants follow arrival, move, shift change and checkout | Local simulator. Confirm the real issuer, token contract, secret store and integration owner. |
+| Docker Engine and Compose | Runs the property services, room workers, gateway and lab dashboard. Persistent state survives process replacement | Local pinned profiles. Provide an isolated Linux deployment target, network and storage owner. |
+| GitHub, Actions and Projects | Private versioned policy, room manifests and releases. Projects is a staff reporting projection through opaque case IDs | Repo sources, workflow files and board schema are local. Provide a private organization, runner and installation owner. |
+| Python hotel harness and SQLite | Validates typed actions, enforces policies and writes requests, work, verified device results and replayable events | Running locally. The scale-out design adds a property-scoped PostgreSQL and relay profile when availability and concurrency require it. |
+| Qwen with typed tools | Separate model-backed review proposes a configured service or front desk referral. The harness authorizes and commits it | Real local inference with synthetic cases. Configure site services and queues before expanding what the reviewer can dispatch. |
+| Node-RED and FlowFuse Dashboard | Stock components provide the local guest, reviewer and staff walkthrough and execution journal | Local operator rehearsal. The native guest/staff app contract specifies app-local voice and WebRTC for live media. |
+
+The first site supplies its floor plan and room numbers, an equipment register and one approved low-risk control, the PMS or front-desk check-in and checkout source, shift coverage and escalation contacts, and owners for Bifrost, hosting and private GitHub. The configuration starts with the existing [property manifest](../config/property.json), [service routing](../config/request-routing.json), [device register](../config/commissioning-devices.json) and [workspace definitions](../config/workspaces.json). Use the [commissioning checklist](commissioning.md), [deployment bootstrap](bootstrap.md) and [first-property gates](first-property.md) to apply the inputs.
 
 ## How one hotel operates
 
@@ -76,10 +90,10 @@ Defensible code makes permission decisions and state changes reviewable. Keep an
 | --- | --- | --- |
 | Guest, reviewer and staff views | Local Node-RED dashboard for guest, review and housekeeping. Synthetic day and evening staff cover different floors. The harness enforces scope and preserves the work deadline through a handoff. | Real staff identities, attendance, supervisor coverage and native clients. |
 | Room controls | Three configured simulated rooms, room-scoped worker grants, a verified simulator light change, lease replacement and checkout tests. Home Assistant YAML passed the native configuration check. | One approved physical device, gateway identity, stale-data behavior, competing writer protection and observed read-back after recovery. |
-| State and continuity | Single-property SQLite, two floor queues, dedupe, replay and independent deadline processing. Staff service continues during a room-worker stop. | Rehearse backup restore and a whole device zone outage. |
+| State and continuity | Single-property SQLite, two floor queues, dedupe and independent deadline processing. The dashboard replays missed events and retains its checkpoint when replaced. Staff service continues during a room-worker stop. | Rehearse backup restore and a whole device zone outage. |
 | Auth and transport | Local simulation, synthetic roles, server-enforced floor and shift grants and loopback bindings. | Actual Bifrost and staff identity, scoped production transport, short-lived grants and defensive review of boundaries before any real guest data. |
 | Deployment and integrations | Compose host profiles, GitHub-ready local repo sources, room manifests and CI definitions. | Private GitHub target and approvals, protected artifact runner and installed property host. Verify the narrow Projects bridge, stay authority and real device adapter. |
-| Scale and model behavior | Written scale profiles, typed tools and deterministic pilot routing. | Two-floor commissioning, then replay and access isolation across two properties with the same room label. Native voice, model training and larger-site capacity evidence remain separate work. |
+| Scale and model behavior | Written scale profiles, typed reviewer choices and deterministic authorization. | Two-floor commissioning, then replay and access isolation across two properties with the same room label. Native voice, model training and larger-site capacity evidence remain separate work. |
 
 ### Build order and founder inputs
 

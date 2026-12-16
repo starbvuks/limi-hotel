@@ -19,7 +19,7 @@ This console drives four containers on the pilot Mac. The harness commits free-t
 | Layer | Current delivery | Next development |
 |---|---|---|
 | Guest, room, staff and property workspaces | Scoped configuration, typed tools and wiki retrieval run in the pilot | Feed real stay and staff assignments into the same contracts |
-| Workflow engine and status | Durable case and action state, deduplication, floor and shift authorization, handoff, escalation and a polling UI | Integrate the live relay, reconnect/replay in the clients, and operator alerts with a site recovery plan |
+| Workflow engine and status | Durable case and action state, deduplication, floor and shift authorization, handoff, escalation and a resumable activity feed. The console checkpoints the journal sequence and recent rows | Bind the relay to authenticated native clients, add operator alerts and drill recovery at the site |
 | Model agents | A live model-backed reviewer with typed dispatch, front desk referral and a journal | Configure each property’s services and connect operational tools such as reservations or dining systems when available |
 | Home Assistant and floor plan | Separate Room 201 fixture rehearsal uses a gateway and readback. The two-room operations UI uses simulators | Generalize the secure gateway beyond Room 201, commission the first property's device inventory, and verify a real device with local fallback |
 | Identity and secure clients | Separate two-room API rehearsal exercises TLS, staff passkeys, scoped guest grants, checkout revocation and audit | Connect real Bifrost issuance, PMS or front-desk stay events, the staff directory, and authenticated guest and staff clients |
