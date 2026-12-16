@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+"""Build a reproducible, guest-data-free property repository handoff."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "room-template"))
+from validate_room import validate as validate_room_manifest
+
+ROOM_PREFIX = "limi-hotel-room"
+COMMIT_RE = re.compile(r"[0-9a-f]{40}")
+
+
+def read_json(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def source_files(path):
+    files = {}
+    for candidate in path.rglob("*"):
+        relative = candidate.relative_to(path)
+        if "__pycache__" in relative.parts:
+            continue
+        if candidate.is_symlink():
+            raise SystemExit(f"Refusing symbolic link in handoff source: {candidate}")
+        if candidate.is_file():
+            files[relative] = candidate
+    return files
+
+
+def copy_files(files, destination):
+    for relative, source in files.items():
+        target = destination / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+
+
+def selected_rooms(property_config, value):
+    available = property_config["rooms"]
+    rooms = list(available) if not value.strip() else [part.strip() for part in value.split(",")]
+    if not rooms or any(not room for room in rooms):
+        raise SystemExit("Select at least one room.")
+    if len(set(rooms)) != len(rooms):
+        raise SystemExit("Room selections must be unique.")
+    unknown = [room for room in rooms if room not in available]
+    if unknown:
+        raise SystemExit(f"Unknown rooms in checked-in property manifest: {', '.join(unknown)}")
+    return rooms
+
+
+def project_contract(property_config, rooms, repository_names):
+    project = read_json(ROOT / "config/project.json")
+    if project.get("visibility") != "private":
+        raise SystemExit("The Projects contract must be private.")
+    selected_floors = {property_config["rooms"][room]["floor"] for room in rooms}
+    views = []
+    for view in project["views"]:
+        room_match = re.fullmatch(r"room:([0-9]{3})", view["filter"])
+        floor_match = re.fullmatch(r"floor:([0-9]{2})", view["filter"])
+        if room_match and room_match.group(1) not in rooms:
+            continue
+        if floor_match and floor_match.group(1) not in selected_floors:
+            continue
+        views.append(view)
+    project["title"] = f"{project['title']} · {property_config['property']}"
+    project["repositories"] = ["limi-hotel", *repository_names]
+    project["views"] = views
+    return project
+
+
+def write_json(path, value):
+    path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+
+
+def file_digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def validate_handoff(handoff):
+    manifest = read_json(handoff / "handoff.json")
+    if manifest.get("schema_version") != 1:
+        raise SystemExit("Unsupported handoff schema.")
+    if not COMMIT_RE.fullmatch(manifest.get("source_commit", "")):
+        raise SystemExit("Handoff source commit is invalid.")
+    if manifest.get("visibility") != "private" or manifest.get("default_branch") != "main":
+        raise SystemExit("Handoff must require private repositories and a main branch.")
+    if manifest.get("project") != "project.json" or manifest.get("guest_data") != "excluded":
+        raise SystemExit("Handoff project path or guest-data policy is invalid.")
+
+    expected_paths = {"handoff.json", "project.json"}
+    for repository in manifest["repositories"]:
+        name = repository["name"]
+        if not re.fullmatch(r"limi-hotel-room-(?:template|[0-9]{3})", name):
+            raise SystemExit("Handoff repository name is invalid.")
+        if repository["path"] != f"repositories/{name}":
+            raise SystemExit("Repository path escapes the handoff.")
+        repository_root = handoff / repository["path"]
+        for relative, expected_digest in repository["files"].items():
+            relative_path = Path(relative)
+            if relative_path.is_absolute() or ".." in relative_path.parts or relative_path.as_posix() != relative:
+                raise SystemExit("Handoff contains an unsafe file path.")
+            path = repository_root / relative_path
+            if not path.is_file() or path.is_symlink():
+                raise SystemExit(f"Missing or unsafe handoff file: {path}")
+            if file_digest(path) != expected_digest:
+                raise SystemExit(f"Handoff digest mismatch: {path}")
+            expected_paths.add((Path(repository["path"]) / relative).as_posix())
+        if repository["kind"] == "room":
+            room = read_json(repository_root / "room.json")
+            validate_room_manifest(room)
+            if room["room"] != repository["room"] or room["property"] != manifest["property"]:
+                raise SystemExit(f"Room identity mismatch in {repository['name']}")
+
+    checksum_path = handoff / "SHA256SUMS"
+    checksums = {}
+    for line in checksum_path.read_text(encoding="utf-8").splitlines():
+        digest, relative = line.split("  ", 1)
+        checksum_path_part = Path(relative)
+        if checksum_path_part.is_absolute() or ".." in checksum_path_part.parts or checksum_path_part.as_posix() != relative:
+            raise SystemExit("SHA256SUMS contains an unsafe file path.")
+        checksums[relative] = digest
+    if set(checksums) != expected_paths:
+        raise SystemExit("SHA256SUMS does not exactly cover the handoff files.")
+    actual_paths = {
+        path.relative_to(handoff).as_posix()
+        for path in handoff.rglob("*")
+        if path.is_file() and path.name != "SHA256SUMS"
+    }
+    if actual_paths != expected_paths:
+        raise SystemExit("Handoff contains unaccounted files.")
+    for relative, digest in checksums.items():
+        path = handoff / relative
+        if path.is_symlink() or file_digest(path) != digest:
+            raise SystemExit(f"Handoff checksum mismatch: {relative}")
+    return manifest
+
+
+def prepare(property_id, rooms_value, output):
+    property_config = read_json(ROOT / "config/property.json")
+    if property_id != property_config["property"]:
+        raise SystemExit(
+            f"Property {property_id!r} does not match checked-in manifest {property_config['property']!r}."
+        )
+    rooms = selected_rooms(property_config, rooms_value)
+    source_commit = subprocess.check_output(
+        ["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True
+    ).strip()
+    if not COMMIT_RE.fullmatch(source_commit):
+        raise SystemExit("Could not resolve a full source commit.")
+    if output.exists() and any(output.iterdir()):
+        raise SystemExit(f"Refusing to overwrite non-empty output directory: {output}")
+
+    template = ROOT / "room-template"
+    template_files = source_files(template)
+    repositories = []
+    repository_names = []
+    planned = []
+    for room in rooms:
+        expected = {
+            "room": room,
+            "property": property_id,
+            "floor": property_config["rooms"][room]["floor"],
+            **property_config["rooms"][room],
+            "deployment": {
+                "room_runtime_per_room": True,
+                "placement": f"floor-{property_config['rooms'][room]['floor']}",
+            },
+        }
+        validate_room_manifest(expected)
+        source_room = ROOT / "rooms" / room / "room.json"
+        if read_json(source_room) != expected:
+            raise SystemExit(f"Room {room}: generated manifest drift; run render-rooms.py --check.")
+        planned.append((f"{ROOM_PREFIX}-{room}", "room", template_files, expected, room))
+
+    planned.insert(0, (f"{ROOM_PREFIX}-template", "template", template_files, None, None))
+    for name, kind, files, room_manifest, room in planned:
+        repository_names.append(name)
+        relative_root = Path("repositories") / name
+        repository_root = output / relative_root
+        copy_files(files, repository_root)
+        if room_manifest is not None:
+            write_json(repository_root / "room.json", room_manifest)
+        repository_files = source_files(repository_root)
+        repositories.append({
+            "name": name,
+            "path": relative_root.as_posix(),
+            "kind": kind,
+            "room": room,
+            "files": {
+                relative.as_posix(): file_digest(path)
+                for relative, path in sorted(repository_files.items())
+            },
+        })
+
+    output.mkdir(parents=True, exist_ok=True)
+    write_json(output / "project.json", project_contract(property_config, rooms, repository_names))
+    manifest = {
+        "schema_version": 1,
+        "property": property_id,
+        "source_commit": source_commit,
+        "default_branch": "main",
+        "visibility": "private",
+        "guest_data": "excluded",
+        "rooms": rooms,
+        "repositories": repositories,
+        "project": "project.json",
+    }
+    write_json(output / "handoff.json", manifest)
+    checksum_paths = sorted(
+        path for path in output.rglob("*") if path.is_file() and path.name != "SHA256SUMS"
+    )
+    (output / "SHA256SUMS").write_text(
+        "".join(f"{file_digest(path)}  {path.relative_to(output).as_posix()}\n" for path in checksum_paths),
+        encoding="utf-8",
+    )
+    validate_handoff(output)
+    print(f"Validated {property_id}: {len(rooms)} rooms, {len(repositories)} repositories.")
+    print(f"Source: {source_commit}")
+    print(f"Handoff: {output}")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--property-id")
+    parser.add_argument("--rooms", default="")
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--verify", type=Path)
+    args = parser.parse_args()
+    if args.verify is not None:
+        if args.output is not None or args.rooms:
+            raise SystemExit("--verify cannot be combined with --output or --rooms.")
+        manifest = validate_handoff(args.verify)
+        print(f"Handoff verified: {manifest['property']} at {manifest['source_commit']}")
+        return
+    if args.output is None:
+        parser.error("--output is required unless --verify is used")
+    if args.property_id is None:
+        parser.error("--property-id is required unless --verify is used")
+    prepare(args.property_id, args.rooms, args.output)
+
+
+if __name__ == "__main__":
+    main()

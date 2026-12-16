@@ -88,6 +88,7 @@ A simulated Home Assistant helper can report the same state for a long time. The
 
 - [Architecture and boundaries](docs/architecture.md)
 - [GitHub and pilot host setup](docs/bootstrap.md)
+- [Prepare a property from GitHub Actions](docs/github-property-workflow.md)
 - [Native app contract](docs/native-contract.md)
 - [Tool contracts and model training](docs/tool-training.md)
 - [Local verification](docs/verification.md)

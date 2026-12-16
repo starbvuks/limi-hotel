@@ -44,6 +44,7 @@ Run the commands from the [pilot repository](../README.md). Start only the profi
 ## Implementation and handoff
 
 - [GitHub and host bootstrap](bootstrap.md) includes repositories, board, runner and rollout. [Deployment definitions](../compose.yaml) · [Commissioning override](../commissioning/compose.yaml) · [Secure profile](../security/compose.yaml) · [Property topology](../config/property.json)
+- [Browser-driven property handoff](github-property-workflow.md) covers preparing room repositories and the Projects board from GitHub Actions.
 - [Native app contract](native-contract.md) covers guest and staff UI, voice and media. [Harness tool contracts and instrumentation](tool-training.md)
 - [Verification record](verification.md) covers local checks and deferred integration. [First-property inputs](first-property.md#connect-the-first-real-floor) cover what the venue must supply.
 

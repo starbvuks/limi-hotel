@@ -1,0 +1,118 @@
+name: Prepare a validated property handoff
+on:
+  workflow_dispatch:
+    inputs:
+      property_id:
+        description: Property ID in the checked-in config/property.json
+        required: true
+        default: pilot-hotel
+        type: string
+      rooms:
+        description: Comma-separated room IDs; blank selects all manifest rooms
+        required: false
+        default: 201,202,301
+        type: string
+      publish:
+        description: Request protected creation of private repositories and a Projects board
+        required: true
+        default: false
+        type: boolean
+      confirm_property:
+        description: Exact property ID; required only when publish is enabled
+        required: false
+        default: ""
+        type: string
+permissions: {}
+concurrency:
+  group: prepare-property-${{ github.repository }}-${{ inputs.property_id }}
+  cancel-in-progress: false
+jobs:
+  handoff:
+    if: >-
+      github.event.repository.private ||
+      (github.repository == 'starbvuks/limi-hotel' && github.ref == 'refs/heads/main' &&
+       inputs.property_id == 'pilot-hotel' && !inputs.publish)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Build and verify the property handoff
+        env:
+          PROPERTY_ID: ${{ inputs.property_id }}
+          ROOMS: ${{ inputs.rooms }}
+          HANDOFF: ${{ runner.temp }}/property-handoff
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 scripts/render-rooms.py --check
+          python3 scripts/prepare-property.py \
+            --property-id "$PROPERTY_ID" --rooms "$ROOMS" --output "$HANDOFF"
+          python3 scripts/prepare-property.py --verify "$HANDOFF"
+          python3 scripts/publish-property.py --check \
+            --handoff "$HANDOFF" --owner offline-check \
+            --confirm-property "$PROPERTY_ID" --expected-source "$GITHUB_SHA"
+      - name: Upload the validated property handoff
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: property-handoff-${{ inputs.property_id }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/property-handoff/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 7
+  publish:
+    needs: handoff
+    if: github.ref == 'refs/heads/main' && github.event.repository.private && inputs.publish
+    runs-on: ubuntu-24.04
+    environment: property-provisioning
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: property-handoff-${{ inputs.property_id }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/property-handoff
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Verify confirmation before requesting credentials
+        env:
+          HOTEL_PUBLISH_AUTHORIZATION: ${{ vars.HOTEL_PUBLISH_AUTHORIZATION }}
+          OWNER: ${{ vars.HOTEL_PROVISIONING_OWNER }}
+          CONFIRM_PROPERTY: ${{ inputs.confirm_property }}
+          PROPERTY_ID: ${{ inputs.property_id }}
+        run: |
+          set -euo pipefail
+          test "$HOTEL_PUBLISH_AUTHORIZATION" = CREATE_PRIVATE_PROPERTY_RESOURCES
+          python3 scripts/publish-property.py --check \
+            --handoff "${RUNNER_TEMP}/property-handoff" \
+            --owner "$OWNER" --confirm-property "$CONFIRM_PROPERTY" \
+            --expected-source "$GITHUB_SHA"
+      - name: Mint the least-privilege provisioning token
+        id: app-token
+        uses: actions/create-github-app-token@f8d387b68d61c58ab83c6c016672934102569859 # v3.0.0
+        with:
+          app-id: ${{ vars.HOTEL_PROVISIONING_APP_ID }}
+          private-key: ${{ secrets.HOTEL_PROVISIONING_APP_PRIVATE_KEY }}
+          owner: ${{ vars.HOTEL_PROVISIONING_OWNER }}
+          permission-administration: write
+          permission-contents: write
+          permission-organization-projects: write
+          permission-workflows: write
+      - name: Publish only the confirmed handoff
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          HOTEL_PUBLISH_AUTHORIZATION: ${{ vars.HOTEL_PUBLISH_AUTHORIZATION }}
+          OWNER: ${{ vars.HOTEL_PROVISIONING_OWNER }}
+          CONFIRM_PROPERTY: ${{ inputs.confirm_property }}
+          PROPERTY_ID: ${{ inputs.property_id }}
+        run: |
+          set -euo pipefail
+          python3 scripts/publish-property.py \
+            --handoff "${RUNNER_TEMP}/property-handoff" \
+            --owner "$OWNER" --confirm-property "$CONFIRM_PROPERTY" \
+            --expected-source "$GITHUB_SHA"
+          printf 'Published private handoff for `%s` to `%s`.\n' \
+            "$PROPERTY_ID" "$OWNER" >> "$GITHUB_STEP_SUMMARY"

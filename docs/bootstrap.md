@@ -32,6 +32,8 @@ limi-hotel/
 
 ## Authorized repository bootstrap
 
+The [property handoff workflow](github-property-workflow.md) prepares the room repositories and board contract in GitHub Actions. Use the commands below for a manual bootstrap when the approved organization cannot use that workflow.
+
 From the committed pilot root, after selecting the approved private organization:
 
 ```sh
