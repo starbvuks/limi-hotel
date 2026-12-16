@@ -35,7 +35,11 @@ IDENTITY = Path(os.getenv("PILOT_IDENTITY", "/run/pilot/identity.json"))
 WORK_DEADLINE = int(os.getenv("PILOT_WORK_DEADLINE_SECONDS", PROPERTY["escalate_after_seconds"]))
 AUTO_REVIEW = os.getenv("PILOT_AUTO_REVIEW") == "1"
 ROUTING = json.loads(Path(os.getenv("PILOT_REQUEST_ROUTING_FILE", ROOT / "config/request-routing.json")).read_text())
+REVIEW_DEADLINE = ROUTING.get("review_deadline_seconds", 60)
 REVIEW_TOOLS = WORKSPACES["reviewer_agent"]["tools"]
+REVIEW_POLICY = hashlib.sha256(json.dumps(
+    [PROPERTY, ROUTING, REVIEW_TOOLS], sort_keys=True, separators=(",", ":")
+).encode()).hexdigest()
 LEGACY_REQUEST = TOOLS["tools"]["case.submit"]["legacy_fields"]
 
 SCHEMA = """
@@ -162,6 +166,19 @@ def expire(db):
     expired = db.execute("SELECT id,room FROM stays WHERE active=1 AND expires<=%s", (now,)).fetchall()
     for stay in expired:
         end_stay(db, stay["id"], stay["room"], "expired")
+    if AUTO_REVIEW:
+        waiting = db.execute("""SELECT c.id,c.stay,c.room,t.details FROM cases c
+            JOIN request_reviews r ON r.case_id=c.id
+            LEFT JOIN review_trace t ON t.case_id=c.id
+            WHERE c.status='received' AND r.state='pending' AND c.created<=%s
+            ORDER BY c.created,c.id LIMIT 100""", (now - REVIEW_DEADLINE,)).fetchall()
+        for case in waiting:
+            trace = json.loads(case["details"]) if case["details"] else {
+                "model": None, "offered": [], "policy": REVIEW_POLICY,
+            }
+            trace.update(state="fallback", issue="review_deadline")
+            save_review_trace(db, case["id"], trace)
+            refer_review(db, case, "review_deadline")
     overdue = db.execute("""
         SELECT w.id,w.status,c.stay,c.room FROM work w JOIN cases c ON c.id=w.case_id
         WHERE w.status IN ('queued','claimed') AND w.due<=%s
@@ -253,7 +270,7 @@ def dispatch_review(db, case, service, route, source):
                   lease=NULL, lease_until=NULL, reason=NULL WHERE case_id=%s""",
                (service, queue, case["id"]))
     mark(db, "review.dispatched",
-         {"id": work["id"], "case": case["id"], "tool": source,
+         {"id": work["id"], "case": case["id"], "tool": source, "policy": REVIEW_POLICY,
           "routing_version": ROUTING["version"], "service": service, "queue": queue},
          case["stay"], case["room"])
     return work
@@ -265,6 +282,15 @@ def save_review_trace(db, case_id, trace):
                (case_id, json.dumps(trace)))
 
 
+def refer_review(db, case, reason, tool=None):
+    queue = ROUTING["review_queue"]
+    db.execute("""UPDATE request_reviews SET state='front_desk', queue=%s, reason=%s,
+                  lease=NULL, lease_until=NULL WHERE case_id=%s""", (queue, reason, case["id"]))
+    mark(db, "review.referred", {"case": case["id"], "queue": queue, "reason": reason,
+                                 "tool": tool, "policy": REVIEW_POLICY},
+         case["stay"], case["room"])
+
+
 def claim_review(db):
     with db.transaction():
         database.lock_workflow(db)
@@ -272,8 +298,8 @@ def claim_review(db):
         row = db.execute("""SELECT c.*,r.message FROM request_reviews r
             JOIN cases c ON c.id=r.case_id JOIN stays s ON s.id=c.stay AND s.room=c.room
             WHERE r.state='pending' AND (r.lease IS NULL OR r.lease_until<=%s)
-              AND c.status='received' AND s.active=1 AND s.expires>%s
-            ORDER BY c.created,c.id LIMIT 1""", (now, now)).fetchone()
+              AND c.status='received' AND s.active=1 AND s.expires>%s AND c.created>%s
+            ORDER BY c.created,c.id LIMIT 1""", (now, now, now - REVIEW_DEADLINE)).fetchone()
         if row is None:
             return None
         lease = new_id()
@@ -292,11 +318,11 @@ def claim_review(db):
         for name, schema in tools.items():
             argument, choices = agent_review.tool_options(schema)
             offered.append({"tool": name, "argument": argument, "choices": choices})
-        trace = {"model": agent_review.MODEL if tools else None, "offered": offered,
+        trace = {"model": agent_review.MODEL if tools else None, "offered": offered, "policy": REVIEW_POLICY,
                  "state": "choosing" if tools else "fallback", "issue": issue}
         save_review_trace(db, row["id"], trace)
         mark(db, "review.started", {"case": row["id"], "model": trace["model"], "tools": offered,
-                                    "routing_version": ROUTING["version"]},
+                                    "routing_version": ROUTING["version"], "policy": REVIEW_POLICY},
              row["stay"], row["room"])
         return {**dict(row), "lease": lease, "services": services, "tools": tools, "trace": trace}
 
@@ -304,14 +330,17 @@ def claim_review(db):
 def finish_review(db, case, tool, value):
     with db.transaction():
         database.lock_workflow(db)
+        now = time()
         current = db.execute("""SELECT 1 FROM request_reviews r
             JOIN cases c ON c.id=r.case_id JOIN stays s ON s.id=c.stay AND s.room=c.room
             WHERE r.case_id=%s AND r.state='pending' AND r.lease=%s AND r.lease_until>%s
-              AND c.status='received' AND s.active=1 AND s.expires>%s""",
-                             (case["id"], case["lease"], time(), time())).fetchone()
+              AND c.status='received' AND s.active=1 AND s.expires>%s AND c.created>%s""",
+                             (case["id"], case["lease"], now, now, now - REVIEW_DEADLINE)).fetchone()
         if current is None:
             return False
         trace = case["trace"]
+        if trace.get("policy") != REVIEW_POLICY:
+            tool, value = None, "policy_changed"
         if tool:
             argument, _ = agent_review.tool_options(case["tools"][tool])
             selection = {"tool": tool, "argument": argument, "value": value}
@@ -328,12 +357,7 @@ def finish_review(db, case, tool, value):
                 dispatch_review(db, case, value, route, tool)
                 return True
             value = "tool_not_allowed"
-        queue = ROUTING["review_queue"]
-        db.execute("""UPDATE request_reviews SET state='front_desk', queue=%s, reason=%s,
-                      lease=NULL, lease_until=NULL WHERE case_id=%s""", (queue, value, case["id"]))
-        mark(db, "review.referred", {"case": case["id"], "queue": queue, "reason": value,
-                                     "tool": tool if tool == agent_review.REFER else None},
-             case["stay"], case["room"])
+        refer_review(db, case, value, tool if tool == agent_review.REFER else None)
         return True
 
 
@@ -396,7 +420,7 @@ def work_cards(db, actor, role):
             else:
                 continue
         cards.append(card)
-    return {"cards": cards, "phase": shifts["phase"], "clock": shifts["clock"],
+    return {"property": PROPERTY["property"], "cards": cards, "phase": shifts["phase"], "clock": shifts["clock"],
             "coverage": shifts["staff"].get(actor) if role == "staff" else shifts["staff"]}
 
 
@@ -416,6 +440,7 @@ def handoff(db, task, target, floor):
 
 def change_work(db, actor, role, work, action, body):
     scope(role, "reviewer" if action == "handoff" else "staff")
+    need(body.get("property", PROPERTY["property"]) == PROPERTY["property"], 403, "property_scope_denied")
     task = one(db, """SELECT w.*,c.stay,c.room,r.service,h.target AS handoff_to FROM work w
         JOIN cases c ON c.id=w.case_id LEFT JOIN handoffs h ON h.work_id=w.id
         LEFT JOIN request_reviews r ON r.case_id=c.id
@@ -592,7 +617,7 @@ def dispatch(db, method, path, query, body, header, peer=None, audit_actor=None)
         need(tool is not None or value in agent_review.FAILURES or value == review_trace["issue"],
              400, "invalid_review_result")
         services = {key: route["description"] for key, route in services_for(case["room"]).items()}
-        if tool == agent_review.DISPATCH:
+        if tool == agent_review.DISPATCH and review_trace.get("policy") == REVIEW_POLICY:
             need(value in services, 409, "service_unavailable")
         tools = agent_review.review_tools(services)
         applied = finish_review(db, {**dict(case), "lease": body["lease"], "trace": review_trace,
@@ -945,6 +970,8 @@ def validate_topology():
             raise ValueError(f"Staff {actor!r} requires valid shift windows")
     if not ROUTING["review_queue"].strip():
         raise ValueError("A front-desk queue is required")
+    if type(REVIEW_DEADLINE) is not int or REVIEW_DEADLINE <= agent_review.TIMEOUT:
+        raise ValueError("Review deadline must exceed the model request timeout")
     for service, route in ROUTING["services"].items():
         room_queues = route.get("room_queues", {})
         if not route["description"].strip() or not (route["queues"] or room_queues) or not route["staff"]:
@@ -966,6 +993,8 @@ def main():
         validate_topology()
     with connect() as db, db.transaction():
         database.lock_workflow(db)
+        if SECURE:
+            database.bind_property(db, PROPERTY["property"])
         db.execute(SCHEMA)
         if SECURE:
             db.execute("ALTER TABLE stays ADD COLUMN IF NOT EXISTS session_expires DOUBLE PRECISION")

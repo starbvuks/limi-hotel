@@ -61,17 +61,24 @@ jobs:
       - run: python3 scripts/demo.py
       - run: bash scripts/shifts.sh up
       - run: bash scripts/shifts.sh demo
-      - name: Start a secure London station without external credentials
+      - name: Start both secure London stations without external credentials
         run: |
           umask 077
           export HOTEL_OPENAI_KEY_FILE="$RUNNER_TEMP/london-startup.fixture"
           printf 'local-startup-fixture\n' > "$HOTEL_OPENAI_KEY_FILE"
           HOTEL_SECURE_STATION=a bash scripts/secure-desk.sh up
+          HOTEL_SECURE_STATION=b bash scripts/secure-desk.sh up
           docker exec limi-hotel-secure-london-a-rehearsal-request-reviewer-1 test -r /run/hotel-openai-key
           docker exec limi-hotel-secure-london-a-rehearsal-dashboard-1 test -r /run/pilot/staff-kitchen.token
           curl -fsS -o /dev/null http://127.0.0.1:18821/hotel/roles
+          bash scripts/london-kitchen.sh up
+          bash scripts/london-kitchen.sh check
+      - if: always()
+        run: bash scripts/london-kitchen.sh stop
       - if: always()
         run: HOTEL_SECURE_STATION=a bash scripts/secure-desk.sh stop
+      - if: always()
+        run: HOTEL_SECURE_STATION=b bash scripts/secure-desk.sh stop
       - if: always()
         run: bash scripts/shifts.sh stop
       - if: failure()

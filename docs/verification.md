@@ -1,5 +1,11 @@
 # Local verification
 
+## Concurrent London rehearsal
+
+The two isolated London property stacks ran on the same Docker host with two OpenAI review workers per property. Three browser tabs held concurrent stays across Hotel A rooms 201 and 301 and Hotel B room 201. The shared kitchen showed the three requests with their property and room labels. Staff claimed and completed them in the kitchen. Each guest tab showed its own completion. An off-menu request went to Front Desk.
+
+An authenticated HTTPS read using Hotel A's kitchen grant against Hotel B returned HTTP 401. Rollback-only PostgreSQL checks confirmed that binding the existing database to another property fails, a cross-property work mutation returns HTTP 403, and stale-policy or late review decisions produce one front desk referral and zero work orders. These checks used the local rehearsal fixtures. The native app, venue network, PMS, real Bifrost and physical devices still need site commissioning. [London walkthrough](london-demo.md) · [Production architecture](production-architecture.md)
+
 ## Browser dashboard
 
 BrowserOS neo exercised Room 201 check-in, a two-towel request, reviewer dispatch, staff claim and completion, and the guest's **Completed** status. The guest also saw **On · verified** after the simulated lamp was switched on. The final image also passed Room 202 check-in and checkout. The three role routes responded on loopback, and the dashboard container reported healthy.

@@ -7,6 +7,7 @@ services:
     networks: [review]
   request-reviewer:
     image: ${SECURITY_IMAGE:?Set the verified desk image}
+    scale: ${HOTEL_REVIEWER_REPLICAS:-1}
     command: [python, -m, security.reviewer]
     user: "${HOTEL_DESK_RUNTIME_USER:-0:0}"
     environment:

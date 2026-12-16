@@ -15,3 +15,13 @@ Karakeep surfaced Hatchet, DBOS Transact, OpenFGA, MCP Context Forge and Home As
 | Capacity beyond one relay | Start with PostgreSQL events and a replay cursor. **NATS JetStream** is a candidate for inter-node fan-out if site topology calls for it. Preserve the case state and replay cursor in PostgreSQL. [NATS JetStream](https://docs.nats.io/nats-concepts/jetstream) |
 
 For each adoption, write down the exact purpose, release and license, credential handling, failure behaviour, authoritative data owner and rollback. A catalog entry gives the site team a path to install a pinned dependency with its existing controls.
+
+## Adoption order
+
+1. Use the existing GitHub build's SBOM and attestations before adding another supply-chain tool. Syft is a candidate if a commissioning system requires a standalone SPDX or CycloneDX artifact. [Syft](https://github.com/anchore/syft)
+2. Bring an OpenTelemetry Collector into the commissioned deployment and reuse the property's approved store. For a new internal store, review Grafana's AGPL obligations and operational cost before adoption. [Collector](https://opentelemetry.io/docs/collector/) · [Grafana license](https://github.com/grafana/grafana/blob/main/LICENSE)
+3. Compare a PostgreSQL-backed SSE relay with the existing polling client. Consider Centrifugo for client fan-out and NATS JetStream for cross-node consumers only when the deployment requires them. Verify cursor recovery, independent subscription authorization and bounded lag. [Centrifugo](https://centrifugal.dev/docs/server/channel_permissions) · [JetStream delivery](https://docs.nats.io/nats-concepts/jetstream/consumers)
+4. Use the real PMS, queue and shift policies to decide whether DBOS or an independent workflow engine earns its place. Evaluate OpenFGA or Cedar after the source of staff authority and grants is commissioned. [DBOS](https://docs.dbos.dev/quickstart) · [OpenFGA](https://openfga.dev/docs/getting-started/setup-openfga/docker) · [Cedar](https://docs.cedarpolicy.com/)
+5. Add LiveKit only when actual guest-to-staff media is in scope. Use a POS adapter for the site's kitchen and payment system. The approved Git wiki is the knowledge publication source. Additional editors and connectors have to fit those authorities. [LiveKit self-hosting](https://docs.livekit.io/home/self-hosting/deployment/)
+
+See the [production architecture](production-architecture.md) for decision boundaries and commissioning evidence.

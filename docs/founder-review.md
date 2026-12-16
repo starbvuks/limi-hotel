@@ -2,6 +2,8 @@
 
 **Founder decision.** Use the Four Seasons London walkthrough to show two separately scoped hotels and their kitchen work. Each physical demo room represents a different hotel. Confirm the site equipment, staffing and real integration owners in parallel. Follow [London demo setup](london-demo.md) for the rehearsal and [role contract v1](role-architecture.md) for stable permissions.
 
+The [production architecture](production-architecture.md) covers authority, failure boundaries, networking, data handling and release gates. The [hotel operating model](hotel-operating-model.md) lists the procedures and owners to confirm at the first site. The [open-source adoption record](open-source-adoption.md) tracks what the pilot uses and when to add an upstream component.
+
 ## Stack and ownership
 
 | Component | Responsibility | Handoff status |

@@ -38,10 +38,15 @@ def main():
     while True:
         for actor, key in keys.items():
             token = flow(actor, key, "login", public)["token"]
-            target = Path("/run/demo-sessions", actor + ".token")
-            temporary = target.with_suffix(".next")
-            temporary.write_text(token)
-            temporary.replace(target)
+            session_dir = Path("/run/demo-sessions")
+            targets = [session_dir / (actor + ".token")]
+            # The shared rehearsal kitchen receives only the kitchen actor's grant.
+            if actor == "staff-kitchen" and (session_dir / "kitchen").is_dir():
+                targets.append(session_dir / "kitchen" / "grant")
+            for target in targets:
+                temporary = target.with_suffix(".next")
+                temporary.write_text(token)
+                temporary.replace(target)
         sleep(60)
 
 

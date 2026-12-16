@@ -62,7 +62,10 @@ services:
     volumes:
       - ${HOTEL_DESK_CONFIG_DIR:?Set the approved desk configuration}/service-desk.Caddyfile:/etc/caddy/Caddyfile:ro
       - ${PILOT_STATE_DIR:?Set the private desk state path}/pki/ingress:/run/hotel-ingress:ro
-    networks: [ingress, api]
+    networks:
+      ingress:
+        aliases: ["${HOTEL_DESK_INGRESS_ALIAS:-desk-ingress}"]
+      api: {}
     depends_on:
       harness:
         condition: service_healthy

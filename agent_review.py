@@ -93,6 +93,7 @@ def propose(message, services, tools):
         "parallel_tool_calls": False,
         "max_completion_tokens": 500,
         "stream": False,
+        "store": False,
     }
     try:
         key = api_key()

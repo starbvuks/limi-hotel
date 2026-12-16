@@ -41,7 +41,9 @@ test -n "$HOTEL_GITHUB_ORG"
 python3 scripts/render-rooms.py --check
 python3 scripts/materialize-repos.py
 
-gh repo create "$HOTEL_GITHUB_ORG/limi-hotel" --private --source . --remote origin --push
+gh repo create "$HOTEL_GITHUB_ORG/limi-hotel" --private
+git remote add hotel-private "https://github.com/$HOTEL_GITHUB_ORG/limi-hotel.git"
+git push hotel-private HEAD:main
 for name in limi-hotel-room-template limi-hotel-room-201 limi-hotel-room-202 limi-hotel-room-301; do
   gh repo create "$HOTEL_GITHUB_ORG/$name" --private --source ".pilot/repositories/$name" --remote origin --push || break
 done

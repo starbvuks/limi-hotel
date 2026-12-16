@@ -10,7 +10,7 @@ HOTEL_SECURE_STATION=a bash scripts/secure-desk.sh up
 HOTEL_SECURE_STATION=b bash scripts/secure-desk.sh up
 ```
 
-Open each printed dashboard URL on the Docker host. Use a synthetic stay to request a fruit plate in Hotel A or still water in Hotel B. Follow the model's offered tools, selection, dispatch and staff completion in **Live workflows**. Confirm the guest sees completion. For the separate room lamp simulator, run `bash scripts/london-demo.sh a` and read back the simulated state. Report separately what started, what ran and what remains unverified. Stop the service desk with `HOTEL_SECURE_STATION=a bash scripts/secure-desk.sh stop` or select station `b`.
+Start the shared kitchen with `bash scripts/london-kitchen.sh up`. Open each printed dashboard URL on the Docker host. Use a synthetic stay to request a fruit plate in Hotel A or still water in Hotel B. Follow the model's offered tools, selection, dispatch and staff completion in **Live workflows**. Confirm the guest sees completion. For the separate room lamp simulator, run `bash scripts/london-demo.sh a` and read back the simulated state. Report separately what started, what ran and what remains unverified. Stop the service desk with `HOTEL_SECURE_STATION=a bash scripts/secure-desk.sh stop` or select station `b`.
 
 If the operator has no OpenAI key yet, use the scripted rehearsal with `bash scripts/shifts.sh up` and `bash scripts/shifts.sh demo` to verify shift coverage and room-worker recovery. Stop it with `bash scripts/shifts.sh stop`. The scripted rehearsal exercises manual review and the deterministic workflows.
 

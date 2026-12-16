@@ -14,11 +14,12 @@ cd limi-hotel
 export HOTEL_OPENAI_KEY_FILE="/absolute/path/to/your/openai-key-file"
 HOTEL_SECURE_STATION=a bash scripts/secure-desk.sh up
 HOTEL_SECURE_STATION=b bash scripts/secure-desk.sh up
+bash scripts/london-kitchen.sh up
 ```
 
-Open [Hotel A Guest](http://127.0.0.1:18821/hotel/guest) and [Hotel B Guest](http://127.0.0.1:18822/hotel/guest). Each hotel has three rooms across two floors and its own kitchen queue. Ask for one fruit plate in A or still water in B. Watch the automatic reviewer in **Live workflows**, then claim and complete the order in **Staff & Kitchen**. The [London demo guide](docs/london-demo.md) covers property isolation, topology and setup.
+Open the guest views for [Hotel A](http://127.0.0.1:18821/hotel/guest) and [Hotel B](http://127.0.0.1:18822/hotel/guest). Check into Room 201 in each hotel and request one fruit plate in A and still water in B. Watch the automatic reviewer in **Live workflows**. Claim and complete both orders in the [shared kitchen](http://127.0.0.1:18823/hotel/kitchen), then return to each guest view to see its own completion. Each hotel has three rooms across two floors and its own PostgreSQL-backed queue. The [London demo guide](docs/london-demo.md) covers property isolation, topology and setup.
 
-Run `HOTEL_SECURE_STATION=a bash scripts/secure-desk.sh stop` and repeat with `b` to stop the stations and keep the rehearsal history. The stock FlowFuse dashboard is local and uses synthetic stays and test staff identities. The device profile is separate.
+Run `bash scripts/london-kitchen.sh stop`, then run `HOTEL_SECURE_STATION=a bash scripts/secure-desk.sh stop` and repeat with `b` to stop both stations and keep the rehearsal history. The stock FlowFuse dashboard is local and uses synthetic stays and test staff identities. The device profile is separate.
 
 ## Two-floor shift rehearsal
 

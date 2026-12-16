@@ -19,3 +19,14 @@ def connect(rows=None):
 def lock_workflow(db):
     # Allocate replay cursors in commit order, including across harness replicas.
     db.execute("SELECT pg_advisory_xact_lock(619882619540271016)")
+
+
+def bind_property(db, property_id):
+    """Pin an initialized database to its configured property under the workflow lock."""
+    db.execute("""CREATE TABLE IF NOT EXISTS workflow_property (
+        singleton BOOLEAN PRIMARY KEY CHECK (singleton), property_id TEXT NOT NULL
+    )""")
+    db.execute("INSERT INTO workflow_property VALUES(TRUE,%s) ON CONFLICT DO NOTHING", (property_id,))
+    stored = db.execute("SELECT property_id FROM workflow_property WHERE singleton").fetchone()
+    if stored["property_id"] != property_id:
+        raise RuntimeError("Database is bound to a different hotel property")

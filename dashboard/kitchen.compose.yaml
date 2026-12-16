@@ -1,0 +1,30 @@
+name: limi-hotel-london-kitchen-rehearsal
+services:
+  kitchen:
+    image: limi-hotel-secure-london-a-rehearsal-dashboard:local
+    user: "${HOTEL_KITCHEN_USER:-0:0}"
+    command: ["--settings", "/run/kitchen/settings.js", "/run/kitchen/flows.json"]
+    ports:
+      - 127.0.0.1:18823:1880
+    volumes:
+      - ./kitchen-settings.js:/run/kitchen/settings.js:ro
+      - ${HOTEL_KITCHEN_STATE_DIR:?Run scripts/london-kitchen.sh}/flows.json:/run/kitchen/flows.json:ro
+      - ${HOTEL_KITCHEN_STATE_DIR}/data:/data
+      - ${HOTEL_PILOT_STATE_DIR}/limi-hotel-secure-london-a-rehearsal/demo-sessions/kitchen:/run/kitchen/a/session:ro
+      - ${HOTEL_PILOT_STATE_DIR}/limi-hotel-secure-london-b-rehearsal/demo-sessions/kitchen:/run/kitchen/b/session:ro
+      - ${HOTEL_PILOT_STATE_DIR}/limi-hotel-secure-london-a-rehearsal/pki/ingress/ca.pem:/run/kitchen/a/ca.pem:ro
+      - ${HOTEL_PILOT_STATE_DIR}/limi-hotel-secure-london-b-rehearsal/pki/ingress/ca.pem:/run/kitchen/b/ca.pem:ro
+    networks: [hotel-a, hotel-b]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:1880/hotel/kitchen').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    labels: {limi.owner: limi-hotel/london-kitchen-rehearsal}
+networks:
+  hotel-a:
+    external: true
+    name: limi-hotel-secure-london-a-rehearsal_ingress
+  hotel-b:
+    external: true
+    name: limi-hotel-secure-london-b-rehearsal_ingress

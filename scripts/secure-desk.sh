@@ -11,6 +11,7 @@ if [[ -n "$station" ]]; then
     b) port=18822; api_port=18832; subnet=225 ;;
     *) echo 'Choose secure demo station a or b.' >&2; exit 2 ;;
   esac
+  export HOTEL_DESK_INGRESS_ALIAS="desk-ingress-$station"
   export HOTEL_SECURE_DASHBOARD_PORT="${HOTEL_SECURE_DASHBOARD_PORT:-$port}"
   export PILOT_PORT="${PILOT_PORT:-$api_port}"
   export HOTEL_DESK_INGRESS_SUBNET="${HOTEL_DESK_INGRESS_SUBNET:-10.247.$subnet.0/28}"
@@ -38,6 +39,9 @@ if [[ $(uname -s) == Linux ]]; then
 fi
 compose=(docker compose -f security/service-desk.compose.yaml --project-name "$project")
 if [[ -n "$station" ]]; then
+  export HOTEL_REVIEWER_REPLICAS="${HOTEL_REVIEWER_REPLICAS:-1}"
+  [[ "$HOTEL_REVIEWER_REPLICAS" =~ ^[1-4]$ ]] ||
+    { echo 'Choose one to four local reviewer replicas per property.' >&2; exit 2; }
   # Copy once into same-owner private state so Linux bind mounts keep their access restrictions.
   export HOTEL_REVIEWER_KEY_FILE="$PILOT_STATE_DIR/reviewer.key"
   if [[ -z ${HOTEL_PROPERTY_MANIFEST:-}${HOTEL_ROUTING_MANIFEST:-} ]]; then
@@ -50,7 +54,7 @@ fi
 configure_station() {
   local source label
   source=${HOTEL_OPENAI_KEY_FILE:-}
-  mkdir -p "$PILOT_STATE_DIR"/{demo-sessions,dashboard-data}
+  mkdir -p "$PILOT_STATE_DIR"/{demo-sessions/kitchen,dashboard-data}
   if [[ -n "$source" && -s "$source" && "$source" != "$HOTEL_REVIEWER_KEY_FILE" ]]; then
     cat "$source" > "$HOTEL_REVIEWER_KEY_FILE.next"
     mv "$HOTEL_REVIEWER_KEY_FILE.next" "$HOTEL_REVIEWER_KEY_FILE"
@@ -74,7 +78,7 @@ configure_station() {
     --rawfile architecture dashboard/operations-architecture.md --rawfile workspaces dashboard/operations-workspaces.md \
     --rawfile data dashboard/operations-data.md --rawfile build dashboard/operations-build.md \
     -f dashboard/operations.jq dashboard/flows.json \
-    | jq --arg label "$label" --slurpfile property "$HOTEL_DESK_CONFIG_DIR/property.json" -f dashboard/secure.jq \
+    | jq --arg label "$label" --slurpfile property "$HOTEL_DESK_CONFIG_DIR/property.json" --rawfile guest_session_code dashboard/secure-guest-session.js -f dashboard/secure.jq \
     > "$PILOT_STATE_DIR/flows.json"
 }
 
