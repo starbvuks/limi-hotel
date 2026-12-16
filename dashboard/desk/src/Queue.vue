@@ -6,7 +6,7 @@ import { Input } from '@/ui/input'
 import { Label } from '@/ui/label'
 import { NativeSelect } from '@/ui/native-select'
 import { Clock3, Inbox, Plus, Unplug, Building2 } from '@lucide/vue'
-const props = defineProps({ client: Object })
+const props = defineProps({ client: Object, embedded: Boolean })
 const d = props.client
 function reconnect() {
   d.linkUrl = ''
@@ -30,12 +30,12 @@ function photo(id) {
     <Button
       variant="outline"
       class="sm:ml-auto"
-      v-if="d.availableSites.length"
+      v-if="!embedded && d.availableSites.length"
       @click="d.linking = !d.linking"
       ><Plus /> {{ d.linking ? 'Cancel' : 'Connect hotel' }}</Button
     >
   </section>
-  <Card v-if="d.linking && d.availableSites.length">
+  <Card v-if="!embedded && d.linking && d.availableSites.length">
     <CardContent class="space-y-4">
       <h2>Connect with the same staff passkey</h2>
       <form @submit.prevent="d.connect()" class="grid gap-3">
@@ -52,10 +52,7 @@ function photo(id) {
       </form>
       <details class="border-t pt-4">
         <summary class="cursor-pointer font-medium">Already linked? Sign in again</summary>
-        <form
-          class="mt-3 flex flex-wrap gap-2"
-          @submit.prevent="reconnect"
-        >
+        <form class="mt-3 flex flex-wrap gap-2" @submit.prevent="reconnect">
           <NativeSelect v-model="d.linkSite" aria-label="Hotel" required
             ><option value="" disabled>Choose hotel</option>
             <option v-for="site in d.availableSites" :key="site.id" :value="site.id">
@@ -100,10 +97,14 @@ function photo(id) {
     <h2>No work to show</h2>
     <p>Assigned requests appear here while you’re on shift. Check your connected hotels above.</p>
   </div>
-  <div class="grid gap-4 lg:grid-cols-2">
+  <div class="grid gap-4" :class="!embedded && 'lg:grid-cols-2'">
     <Card v-for="card in d.cards" :key="card.site + '/' + card.id" class="overflow-hidden pt-0 gap-0">
       <CardContent class="flex flex-col gap-4 h-full">
-        <div class="relative -mx-6 h-32 overflow-hidden bg-slate-800">
+        <div v-if="embedded" class="flex flex-wrap justify-between gap-1 border-b pb-3 pt-5 font-semibold">
+          <span>{{ card.label }}</span
+          >Room {{ card.room }}
+        </div>
+        <div v-else class="relative -mx-6 h-32 overflow-hidden bg-slate-800">
           <img
             v-if="photo(card.site)"
             :src="'/desk-assets/' + photo(card.site) + '.jpg'"

@@ -1,8 +1,21 @@
 # One person working across properties
 
-Open [Demo Hotel A](http://localhost:18871/hotel/guest?property=london-demo-hotel-a) and [Demo Hotel B](http://localhost:18871/hotel/guest?property=london-demo-hotel-b) on the rehearsal computer. Use separate tabs and keep the exact localhost address for passkeys. Choose **Walkthrough** for the in-app guide. All people, rooms, products and properties in this example are synthetic. Use test requests only. The reviewer sends the request text to OpenAI.
+Open the [one-screen rehearsal](http://localhost:18871/hotel/guest?rehearsal) on a trusted demo computer. Keep the exact localhost address for passkeys. Use synthetic identities and requests only. The reviewer sends the request text to OpenAI.
 
-## Walk through it
+## Run everything on one screen
+
+1. Select **Create desk** at both hotels. Save each desk’s passkey. On return, select **Sign in**. Use the settings icon on a hotel photo to change its example usernames, room or profile before registering.
+2. Select **Register staff** at one desk. Select **Connect** at the other desk and approve the same staff passkey. If already registered, sign in at that property first. Each property issues a separate grant.
+3. Select **Check in** at each hotel and approve each guest’s passkey. If a room already has an active stay, confirm that this guest belongs to it. Check-in can create a stay before passkey registration finishes. Retry with the same details after a cancellation.
+4. Edit or send the two example requests. Open **Task board** for either hotel and select a request to see the offered tools, decision and outcome. A referral can stay with the desk without creating a staff card.
+5. In **Shared staff queue**, check the property even when the room numbers match. Select **Claim**, simulate delivery, tick the confirmation and select **Complete**. Only the matching guest should see completion. The clients refresh about every 2.5 seconds while visible.
+6. **Sign out all** ends these sessions and keeps stays and work. **Check out** ends access for the whole stay. **Revoke** permanently retires that staff username at one hotel and returns its active claims to the queue. Use a fresh test username there for a future grant.
+
+The [rehearsal page](../dashboard/desk/src/Rehearsal.vue) mounts a separate identity client for each operator and guest, plus one shared staff client. Invitations pass in memory. Sessions disappear from the page on reload, but server sessions can last until expiry. All roles share a browser document. This view is for a trusted presenter. Keep real participants on separate devices. The standalone sign-in screens and invitation links still open a single role.
+
+## Separate devices or windows
+
+Open [Demo Hotel A](http://localhost:18871/hotel/guest?property=london-demo-hotel-a) and [Demo Hotel B](http://localhost:18871/hotel/guest?property=london-demo-hotel-b) separately to test the manual invitation flow.
 
 1. In each tab use **Fill example → Create front desk** or create a different test operator, for example `desk-a` and `desk-b`. Save each passkey. On later visits choose **Sign in with passkey**.
 2. In A, select **Staff**, choose **Kitchen**, enter a display name and username such as `cook-one`, and select **Invite staff → Open registration**. Register a passkey in the new tab. Keep that staff tab open.

@@ -20,10 +20,14 @@ defineProps({ sites: Array })
       <DialogHeader>
         <DialogTitle>Try a shared shift</DialogTitle>
         <DialogDescription
-          >Keep each desk, guest and staff session in its own tab. Use test names and your browser’s
-          passkeys.</DialogDescription
+          >For one device, open the one-screen demo. The steps below are for separate devices or
+          windows.</DialogDescription
         >
       </DialogHeader>
+      <Button as-child
+        ><a href="?rehearsal" target="_blank" rel="noopener noreferrer"
+          >Open one-screen demo <ArrowUpRight /></a
+      ></Button>
       <div class="flex flex-wrap gap-2">
         <Button v-for="site in sites" :key="site.id" as-child size="sm" variant="outline">
           <a :href="'?property=' + site.id" target="_blank" rel="noopener noreferrer"

@@ -12,7 +12,6 @@ import { Input } from '@/ui/input'
 import { Label } from '@/ui/label'
 import { Button } from '@/ui/button'
 import { Skeleton } from '@/ui/skeleton'
-import Guide from './Guide.vue'
 import { ref } from 'vue'
 const props = defineProps({ desk: Object })
 const failed = ref(false)
@@ -31,7 +30,9 @@ function changeMode(mode) {
             ><BellRing class="size-4" /></span
           >LIMI Hotels
         </div>
-        <Guide :sites="d.directory" />
+        <Button v-if="!d.code" as-child variant="outline" size="sm"
+          ><a href="?rehearsal">One-screen demo <ArrowRight /></a
+        ></Button>
       </header>
       <div class="flex flex-1 items-center justify-center">
         <div class="grid w-full max-w-sm gap-7">
