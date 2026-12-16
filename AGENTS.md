@@ -2,7 +2,7 @@
 
 ## Set up the shared staff workspace
 
-For one named person working at multiple hotels, use the [shared staff walkthrough](docs/shared-staff.md). Check `docker compose ls` first. If the matching workspace exists, run `python3 scripts/staff-workspace.py check` and use the existing desks when healthy. For a new workspace set `HOTEL_OPENAI_KEY_FILE` to the protected file path and run `python3 scripts/staff-workspace.py up`. This starts the two properties, their reviewers and one shared dashboard. Keep other rehearsals off unless specifically needed. Use `python3 scripts/staff-workspace.py stop` to park the workspace without removing volumes.
+For one named person working at multiple hotels, use the [shared staff walkthrough](docs/shared-staff.md). Check `docker compose ls` first. If the matching workspace exists, run `python3 scripts/staff-workspace.py check` and use the existing desks when healthy. The dashboard build needs Node 24 and npm on the host. For a new workspace set `HOTEL_OPENAI_KEY_FILE` to the protected file path and run `python3 scripts/staff-workspace.py up`. This starts the two properties, their reviewers and one shared dashboard. Keep other rehearsals off unless specifically needed. Use `python3 scripts/staff-workspace.py stop` to park the workspace without removing volumes.
 
 ## Alternate London walkthrough with separate stations
 

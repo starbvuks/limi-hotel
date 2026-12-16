@@ -16,7 +16,8 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-prepare = runpy.run_path(str(ROOT / "scripts/staff-workspace.py"))["prepare"]
+workspace = runpy.run_path(str(ROOT / "scripts/staff-workspace.py"))
+prepare = workspace["prepare"]
 
 
 def secret(path, size=32):
@@ -73,6 +74,7 @@ def run(args, processes):
         with socket.socket() as s:
             s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             s.bind(("127.0.0.1", port))
+    workspace["build_dashboard"]()
     state, desks = prepare(config)
     for desk in desks:
         private = Path(desk["PILOT_STATE_DIR"])
@@ -105,10 +107,12 @@ def run(args, processes):
     user.mkdir(exist_ok=True)
     if not (user / "node_modules").exists():
         (user / "node_modules").symlink_to(runtime, target_is_directory=True)
+    web = json.dumps(str(ROOT / "dashboard/desk/dist"))
     settings = state / "settings.js"
     settings.write_text("module.exports = {...require(" + json.dumps(str(ROOT / "dashboard/settings.js")) +
                         "), uiHost:'127.0.0.1',uiPort:" + str(config["port"]) +
-                        ",functionGlobalContext:{fs:require('node:fs/promises'),https:require('node:https'),propertyEndpoints:" +
+                        ",httpStatic:[{root:'/desk-assets',path:" + web + "}]" +
+                        ",functionGlobalContext:{deskWeb:" + web + ",fs:require('node:fs/promises'),https:require('node:https'),propertyEndpoints:" +
                         json.dumps(endpoints) + "}};\n")
     launch(state, "dashboard", [runtime / ".bin/node-red", "--settings", settings, "--userDir", user,
           state / "flows.json"], {"HOTEL_SECURE_DASHBOARD_PORT": str(config["port"])}, processes)

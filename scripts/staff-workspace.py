@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compose independent property desks and a loopback-only FlowFuse workspace."""
+"""Compose independent property desks and a loopback-only Node-RED workspace."""
 import argparse
 from collections import Counter
 import hashlib
@@ -21,7 +21,34 @@ def write(path, data, public=False):
     path.chmod(0o644 if public else 0o600)
 
 
-def prepare(config, *, render=True):
+WEB = ROOT / "dashboard/desk"
+
+
+def build_dashboard():
+    lock = hashlib.sha256((WEB / "package-lock.json").read_bytes()).hexdigest()
+    marker = WEB / "node_modules/.hotel-lock"
+    if not marker.exists() or marker.read_text() != lock:
+        subprocess.run(["npm", "ci", "--ignore-scripts", "--include=dev", "--no-audit", "--no-fund"],
+                       cwd=WEB, check=True, umask=0o022)
+        marker.write_text(lock)
+    subprocess.run(["npm", "run", "build"], cwd=WEB, check=True, umask=0o022)
+
+
+def check_dashboard(origin):
+    fetch = ["curl", "--noproxy", "*", "-fsS", "--max-time", "8"]
+    html = subprocess.check_output(fetch + [origin + "/hotel/guest"]).decode()
+    assets = re.findall(r'(?:src|href)="(/desk-assets/assets/[a-zA-Z0-9_.-]+)"', html)
+    if ('name="hotel-directory"' not in html or "__HOTEL_SITES__" in html or
+            not all(any(path.endswith(ext) for path in assets) for ext in (".js", ".css"))):
+        raise RuntimeError("Missing workspace shell or compiled assets")
+    for path in assets:
+        body = subprocess.check_output(fetch + [origin + path])
+        if not body or body.lstrip().startswith(b"<"):
+            raise RuntimeError(f"Invalid workspace asset {path}")
+    print("Workspace HTML, script and stylesheet available")
+
+
+def prepare(config, *, render=True, dashboard_only=False):
     sites, name = config["properties"], config["name"]
     if not sites or not re.fullmatch("[a-z][a-z0-9-]{0,23}", name):
         raise ValueError("Choose a workspace name and at least one property")
@@ -41,7 +68,8 @@ def prepare(config, *, render=True):
         key, label = site["id"], site["label"]
         if not re.fullmatch("[a-z][a-z0-9-]{0,39}", key) or not re.fullmatch(r"[\w .&’'-]{1,64}", label) or not label.strip():
             raise ValueError("Invalid property identity")
-        directory.append(dict(id=key, label=label))
+        public = dict(id=key, label=label)
+        directory.append(public)
         desk = f"limi-hotel-{name}-{key}-desk-rehearsal"
         private = ROOT / ".pilot" / desk
         private.mkdir(parents=True, exist_ok=True)
@@ -51,7 +79,20 @@ def prepare(config, *, render=True):
         prop["property"] = key
         prop["staff"].update(catalog["profiles"])
         routing["services"].update(catalog["services"])
-        if render:
+        if "photo" in site:
+            if not re.fullmatch(r"[0-9a-f-]{1,48}", site["photo"]):
+                raise ValueError("Expected a local photo identifier")
+            public["photo"] = site["photo"]
+        if "example" in site:
+            example = site["example"]
+            fields = {"deskName", "deskUser", "staffName", "staffUser", "profile",
+                      "guestName", "guestUser", "room", "request"}
+            if set(example) != fields or not all(isinstance(v, str) and v.strip() for v in example.values()):
+                raise ValueError("Invalid public rehearsal fields")
+            if example["room"] not in prop["rooms"] or example["profile"] not in prop["staff"]:
+                raise ValueError("Example must use a configured room and profile")
+            public["example"] = example
+        if render and not dashboard_only:
             write(private / "property.json", prop)
             write(private / "routing.json", routing)
         networks[key] = {"external": True, "name": desk + "_ingress"}
@@ -66,6 +107,7 @@ def prepare(config, *, render=True):
         return state, deployments
     flow = subprocess.check_output(["jq", "--argjson", "directory", json.dumps(directory),
         "--rawfile", "identity_ui", "dashboard/identity.vue", "--rawfile", "identity_proxy", "dashboard/identity-proxy.js",
+        "--rawfile", "page", "dashboard/workspace-page.js",
         "--rawfile", "relay", "dashboard/workspace-relay.js", "-f", "dashboard/identity.jq", "dashboard/flows.json"])
     write(state / "flows.json", json.loads(flow), public=True)
     workspace = dict(image=f"{project}:local", build=str(ROOT / "dashboard"),
@@ -73,7 +115,8 @@ def prepare(config, *, render=True):
         command=["--settings", "/run/settings.js", "/opt/hotel-dashboard/flows.json"],
         environment={"HOTEL_SECURE_DASHBOARD_PORT": str(config["port"]),
                      "HOTEL_DASHBOARD_REVISION": hashlib.sha256(flow).hexdigest()},
-        volumes=mounts + [f"{state}/flows.json:/opt/hotel-dashboard/flows.json:ro",
+        volumes=mounts + [f"{WEB}/dist:/opt/hotel-dashboard/web:ro",
+                          f"{state}/flows.json:/opt/hotel-dashboard/flows.json:ro",
                           f"{ROOT}/dashboard/kitchen-settings.js:/run/settings.js:ro"],
         tmpfs=["/data:uid=1000,gid=1000,mode=0700", "/tmp"], cap_drop=["ALL"],
         security_opt=["no-new-privileges:true"], restart="unless-stopped",
@@ -113,16 +156,25 @@ def require_services(project, services):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["prepare", "up", "check", "stop"])
+    parser.add_argument("action", choices=["prepare", "up", "dashboard", "check", "stop"])
     parser.add_argument("--config", default="config/london/workspace.json")
     args = parser.parse_args()
     os.chdir(ROOT)
     os.umask(0o077)
     os.environ.setdefault("COMPOSE_PARALLEL_LIMIT", "2")
     config = read(args.config)
-    state, desks = prepare(config, render=args.action in {"up", "prepare"})
+    if args.action in {"dashboard", "up"}:
+        build_dashboard()
+    state, desks = prepare(config, render=args.action in {"up", "prepare", "dashboard"},
+                           dashboard_only=args.action == "dashboard")
     compose = ["docker", "compose", "-f", str(state / "compose.json")]
     subprocess.run(compose + ["config", "--quiet"], check=True)
+    if args.action == "dashboard":
+        subprocess.run(compose + ["up", "--no-build", "--no-deps", "--force-recreate",
+                                  "--wait", "--wait-timeout", "75", "-d", "workspace"], check=True)
+        require_services(state.name, ["workspace"])
+        check_dashboard(f"http://localhost:{config['port']}")
+        return
     if args.action == "prepare":
         print(state)
         return
@@ -152,6 +204,7 @@ def main():
                              ["postgres", "audit-db", "audit", "harness", "ingress"] +
                              ["request-reviewer"] * replicas)
         origin = f"http://localhost:{config['port']}"
+        check_dashboard(origin)
         for desk in desks:
             raw = subprocess.check_output(["curl", "--noproxy", "*", "-fsS", "--max-time", "8",
                 "-H", "X-Hotel-Property: " + desk["HOTEL_SECURE_STATION"], origin + "/identity-api/identity/setup"])

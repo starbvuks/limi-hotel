@@ -23,6 +23,12 @@ map(
      headers:{},x:1050,y:200,wires:[]}
 ]
 | if $ARGS.named.directory then
+    map(select(.type | startswith("ui-") | not)) +
+    [{id:"workspace-page",type:"http in",z:"hotel",method:"get",url:"/hotel/guest",
+      name:"Hotel workspace",upload:false,swaggerDoc:"",x:170,y:70,wires:[["workspace-html"]]},
+     {id:"workspace-html",type:"function",z:"hotel",name:"Local workspace shell",outputs:1,
+      func:("const directory = '" + ($ARGS.named.directory|tojson|@base64) + "';\n" + $ARGS.named.page),
+      x:400,y:70,wires:[["identity-response"]]}] |
     map(if .id == "identity-upstream" then
         {id, z, x, y, wires, name:"Property-pinned TLS relay", type:"function", outputs:1,
          func:("const properties = " + ($ARGS.named.directory|tojson) + ";\n" + $ARGS.named.relay)}

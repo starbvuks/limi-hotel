@@ -1,24 +1,32 @@
 # One person working across properties
 
-Open [Demo Hotel A](http://localhost:18871/hotel/guest?property=london-demo-hotel-a) and [Demo Hotel B](http://localhost:18871/hotel/guest?property=london-demo-hotel-b) on the rehearsal computer. Use separate tabs and keep the exact localhost address for passkeys. Expand **Try one staff member across properties** for the in-app guide. All people, rooms, products and properties in this example are synthetic. Use test requests only. The reviewer sends the request text to OpenAI.
+Open [Demo Hotel A](http://localhost:18871/hotel/guest?property=london-demo-hotel-a) and [Demo Hotel B](http://localhost:18871/hotel/guest?property=london-demo-hotel-b) on the rehearsal computer. Use separate tabs and keep the exact localhost address for passkeys. Choose **Walkthrough** for the in-app guide. All people, rooms, products and properties in this example are synthetic. Use test requests only. The reviewer sends the request text to OpenAI.
 
 ## Walk through it
 
-1. In each tab choose **Set up desk** and create a different test operator, for example `desk-a` and `desk-b`. Save each passkey. On later visits choose **Sign in**.
-2. In A, select **Staff**, choose **Kitchen**, enter a display name and username such as `cook-one`, and select **Invite staff member → Open registration**. Register a passkey in the new tab. Keep that staff tab open.
-3. In B, invite the same person under **Staff → Kitchen**. Choose **Copy invite link**. In the existing staff tab select **Connect property**, paste the link and choose **Verify with my passkey**. Use the staff passkey from A. Opening B's registration separately would create a separate credential. Invites last ten minutes.
+1. In each tab use **Fill example → Create front desk** or create a different test operator, for example `desk-a` and `desk-b`. Save each passkey. On later visits choose **Sign in with passkey**.
+2. In A, select **Staff**, choose **Kitchen**, enter a display name and username such as `cook-one`, and select **Invite staff → Open registration**. Register a passkey in the new tab. Keep that staff tab open.
+3. In B, invite the same person under **Staff → Kitchen**. Choose **Copy invitation**. In the existing staff tab select **Connect hotel**, paste the link and choose **Connect with invitation**. Use the staff passkey from A. Opening B's registration separately would create a separate credential. Invites last ten minutes.
 4. In **Stays** on each desk, admit a different test guest to 201. Use **Open registration** for each. Ask A for “Please send one fruit plate” and B for “Please deliver a bottle of still water.” Each **Task board** shows the offered tools, selection, service rule and resulting work status. If a request reaches review, check that evidence before assuming it dispatched.
 5. The cook should see two cards, both for 201. Check both hotel names and **Claim** each. In A's **Staff** tab revoke the cook. Back in the staff tab, A's card should be gone. A's task board should show queued work, available to another authorized kitchen worker. B's card remains assigned.
 6. Simulate delivery in B. Check the delivery statement and select **Complete**. Only B's guest should see completion. On A, admit a relief worker with the appropriate profile to pick up the returned card.
 
-**Disconnect** signs one session out. **Revoke access** terminates that local employment grant. Sessions expire after 15 minutes. After a refresh, sign in to an active property and use **Connect property → Previously linked property** with that property's username. Each property independently requires a passkey assertion. There is no central single sign-on or central revocation service here.
+**Disconnect** signs one session out. **Revoke access** terminates that local employment grant. Sessions expire after 15 minutes. After a refresh, sign in to an active property and use **Connect hotel → Already linked? Sign in again** with that property's username. Each property independently requires a passkey assertion. There is no central single sign-on or central revocation service here.
+
+## Workspace interface
+
+The [Vue client](../dashboard/desk/src/App.vue) uses [shadcn-vue](https://github.com/unovue/shadcn-vue) components from the New York v4 registry under the [upstream MIT license](../dashboard/desk/src/ui/LICENSE). Its sign-in and navigation adapt the login-02 and sidebar-07 [blocks](https://www.shadcn-vue.com/blocks). Reka UI provides accessible dialogs. The shared [identity client](../dashboard/identity.vue) supplies the passkey and grant lifecycle. The older standalone desk keeps its FlowFuse template. Only the multi-property workspace uses the new shell.
+
+Each manifest property may provide a public, synthetic `example` and a local `photo` identifier. Omit both for a blank form and neutral background. The examples fill fields only. The reviewer and property service still decide which actions are available. The staff view merges authorized work in memory. The front desk sees its own board and the guest sees their own requests.
+
+The build uses a locked npm install and bundles Inter locally. [Photo preparation](../dashboard/desk/prepare-assets.mjs) fetches two [illustrative](https://images.unsplash.com/photo-1564501049412-61c2a3083791?w=1350&q=85) [Unsplash photos](https://images.unsplash.com/photo-1566073771259-6a8506099945?w=1350&q=85) with pinned hashes if absent. Photo downloads are optional. The browser loads assets from the local dashboard. No third-party photo or font requests run in guest tabs.
 
 ## Boundaries and operating decisions
 
 | Decision | Enforcement | Consequence |
 |---|---|---|
 | Each hotel controls admission | Its desk invites a named staff member and chooses a local profile. A fresh challenge binds a single-use invitation and public credential. | A person can use the same passkey with different local usernames. Possessing one hotel's session grants no authority at another. A local invitation is the proof of authorization, pending real workforce identity verification. |
-| A shared view holds no universal credential | A stock FlowFuse Dashboard on Node-RED keeps grants in the tab's memory. A configured property ID selects a fixed TLS endpoint and CA. | The browser combines cards by property and work ID. The room number serves only as a label. The common origin is a trust boundary. Compromise of that browser could affect all its connected grants. |
+| A shared view holds no universal credential | A shadcn-vue client served by Node-RED keeps grants in the tab's memory. A configured property ID selects a fixed TLS endpoint and CA. | The browser combines cards by property and work ID. The room number serves only as a label. The common origin is a trust boundary. Compromise of that browser could affect all its connected grants. |
 | A property's PostgreSQL database owns every transition | The harness verifies the token, requested property, employee, shift, service, floor, assignment and current state inside its transaction. | Losing claims are refused. Revocation returns claimed work to the local queue, preserves deadlines and removes blocked handoffs. Other hotels continue independently. |
 | The reviewer proposes service dispatch | Each property offers only routes available for this room and simulated time. The server rechecks the offered choice, policy hash, active stay and current availability. | Rooms can override floor queues. Missing scope or a closed window prevents dispatch to that service. A configured route can queue work while no worker is available. Only eligible on-shift people can claim it. |
 | Completion can require a service-specific statement | The server checks the configured statement and records the policy hash, worker ID and acknowledgement with the work event. | The evidence is a human assertion. It does not establish physical delivery, allergen safety, payment or permission to enter. |
@@ -42,7 +50,7 @@ The local process launcher ran the UI, TLS relay, property harnesses, independen
 
 A temporary third property accepted that key under a different username and housekeeping profile. Its queue was empty, and a foreign session failed. An isolated routing check covered the overnight opening and closing minutes and a second room outside the service area. BrowserOS displayed the first-run forms, property navigation and walkthrough on the fresh user instance. A human biometric ceremony and the authenticated card interactions still need a manual browser pass.
 
-The Docker run also passed through the shared FlowFuse HTTP relay and both Caddy ingresses. With software passkeys, one cook claimed two orders for room 201 at separate hotels. The reviewers dispatched both requests. The desk rejected a wrong key, a foreign session, a mismatched property, a competing claim and completion without confirmation. After revocation at A its order returned to the queue, and B’s guest saw delivery confirmed. The audit chains verified with 20 and 18 entries and no pending deliveries. This used a separate rehearsal workspace to keep the user desks fresh.
+The Docker run also passed through the shared Node-RED HTTP relay and both Caddy ingresses. With software passkeys, one cook claimed two orders for room 201 at separate hotels. The reviewers dispatched both requests. The desk rejected a wrong key, a foreign session, a mismatched property, a competing claim and completion without confirmation. After revocation at A its order returned to the queue, and B’s guest saw delivery confirmed. The audit chains verified with 20 and 18 entries and no pending deliveries. This used a separate rehearsal workspace to keep the user desks fresh.
 
 ## Configure another venue
 
@@ -67,7 +75,7 @@ Windows use minutes after midnight on the property's rehearsal clock. Opening is
 
 Choose one launcher. Both bind to loopback. Neither connects to a real hotel's systems. Use a trusted single-user rehearsal computer. Anyone with first access on that computer could take the first setup slot. Never expose this bootstrap on the LAN. Supply the path to an owner-readable OpenAI key file via `HOTEL_OPENAI_KEY_FILE`.
 
-**Docker Compose** uses one shared dashboard plus an ingress, harness, reviewer, PostgreSQL, audit collector and audit database per property. For two properties that is 13 containers. The shared dashboard joins the ingress networks only. This needs spare Docker VM capacity. Use the prerequisites in the [README](../README.md).
+Install Node 24 and npm on the Docker host. The launcher builds the client locally and mounts the generated files read-only. **Docker Compose** uses one shared dashboard plus an ingress, harness, reviewer, PostgreSQL, audit collector and audit database per property. For two properties that is 13 containers. The shared dashboard joins the ingress networks only. This needs spare Docker VM capacity. Use the prerequisites in the [README](../README.md).
 
 ```sh
 python3 scripts/staff-workspace.py prepare
@@ -76,6 +84,8 @@ python3 scripts/staff-workspace.py check
 # When finished
 python3 scripts/staff-workspace.py stop
 ```
+
+With an existing running workspace and approval to reload the dashboard, run `python3 scripts/staff-workspace.py dashboard` to rebuild the interface and recreate only that container. Use `check` afterward. Refresh browser tabs to load the new bundle. Each refreshed tab needs a new sign-in. The command leaves the property services and their configuration alone. A changed property policy requires the full property rollout.
 
 ### Docker startup and recovery
 
@@ -88,7 +98,7 @@ Run one copy of the venue. The older London, kitchen and identity launchers are 
 
 ### Alternate local launcher
 
-**Local processes** use PostgreSQL 16, Python 3.13, Node 24, npm, OpenSSL 3, Bash, jq and uv on PATH. Run as a non-root user. This route uses the same FlowFuse UI and property harness. Its pinned TLS relay goes directly to the loopback harnesses, bypassing the Docker Caddy layer. Each property gets separate PostgreSQL processes for operations and audit with private Unix sockets. All processes run under the same OS user. This is a functional rehearsal without container isolation.
+**Local processes** use PostgreSQL 16, Python 3.13, Node 24, npm, OpenSSL 3, Bash, jq and uv on PATH. Run as a non-root user. This route uses the same shadcn-vue UI and property harness. Its pinned TLS relay goes directly to the loopback harnesses, bypassing the Docker Caddy layer. Each property gets separate PostgreSQL processes for operations and audit with private Unix sockets. All processes run under the same OS user. This is a functional rehearsal without container isolation.
 
 ```sh
 uv venv --python 3.13 .pilot/host/env

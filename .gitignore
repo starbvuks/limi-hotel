@@ -2,3 +2,7 @@
 __pycache__/
 *.pyc
 .env
+
+/dashboard/desk/node_modules/
+/dashboard/desk/dist/
+/dashboard/desk/public/

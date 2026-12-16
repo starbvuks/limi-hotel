@@ -2,3 +2,7 @@
 .pilot
 __pycache__
 *.pyc
+
+dashboard/desk/node_modules
+dashboard/desk/dist
+dashboard/desk/public
